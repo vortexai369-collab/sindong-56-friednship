@@ -11,6 +11,7 @@ import {
   Copy,
   Database,
   FileText,
+  FolderKanban,
   Grid3X3,
   LayoutGrid,
   LogOut,
@@ -33,25 +34,29 @@ import { Gender, Student, Survey, SurveyResponse } from '../types';
 import {
   addStudent,
   bulkImportStudents,
+  cloneSurveyRoster,
   createSampleClassSurvey,
   createSurvey,
   deleteStudent,
-  deleteSurveyCascade,
+  deleteSurveyCascadeById,
   resetStudentResponse,
   toggleSurveyStatus,
+  toggleSurveyStatusById,
   updateStudentInfo,
   updateStudentMemo,
   updateSurveyDetails,
+  updateSurveyDetailsById,
 } from '../services/firestoreService';
 import { computeClassAnalytics, ParsedRosterRow } from '../utils/sociometry';
 import { SociogramCanvas } from './SociogramCanvas';
 import { RosterManager } from './RosterManager';
 import { AnalyticsView } from './AnalyticsView';
-import { SurveySettingsModal } from './SurveySettingsModal';
+import { SurveySettingsModal, SurveySettingsSubmitData } from './SurveySettingsModal';
 import { StudentShareModal } from './StudentShareModal';
 import { ClosenessHeatmap } from './ClosenessHeatmap';
 import { SociometryReportPanel } from './SociometryReportPanel';
 import { ClassPlacementSimulator } from './ClassPlacementSimulator';
+import { ClassSurveysManager, SurveyLiveStats } from './ClassSurveysManager';
 import { BentoOverview } from './bento/BentoOverview';
 import { BentoSearchBar } from './bento/BentoSearchBar';
 import { ReviewDrawer, ReviewQueueItem } from './bento/ReviewDrawer';
@@ -67,6 +72,7 @@ interface TeacherDashboardProps {
 
 export type WorkspaceTab =
   | 'bento'
+  | 'classes'
   | 'report'
   | 'sociogram'
   | 'heatmap'
@@ -137,14 +143,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [hoveredNavId, setHoveredNavId] = useState<string | null>(null);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
+  const [cloneSourceSurveyId, setCloneSourceSurveyId] = useState<string | null>(null);
+  const [editingSurvey, setEditingSurvey] = useState<Survey | null>(null);
   const [showShareModal, setShowShareModal] = useState(false);
-  const [confirmDeleteSurvey, setConfirmDeleteSurvey] = useState(false);
+  const [surveyPendingDelete, setSurveyPendingDelete] = useState<Survey | null>(null);
   const [deletingSurvey, setDeletingSurvey] = useState(false);
   const [seedingSample, setSeedingSample] = useState(false);
-  const [togglingStatus, setTogglingStatus] = useState(false);
+  const [togglingSurveyId, setTogglingSurveyId] = useState<string | null>(null);
   const [copiedJoinCode, setCopiedJoinCode] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [surveyStatsById, setSurveyStatsById] = useState<Record<string, SurveyLiveStats>>({});
 
   // Bento Interactive States: Intro sequence, Review queue, Review drawer, Search trigger
   const [introSplashVisible, setIntroSplashVisible] = useState(() => {
@@ -256,6 +264,35 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       }
     );
 
+    return () => unsub();
+  }, [user.uid]);
+
+  // Subscribe to all teacher-owned surveyInvites for real-time per-class student/response totals
+  useEffect(() => {
+    const path = 'surveyInvites';
+    const q = query(collection(db, path), where('ownerId', '==', user.uid));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const next: Record<string, SurveyLiveStats> = {};
+        snap.forEach((d) => {
+          const data = d.data();
+          const sid = typeof data.surveyId === 'string' ? data.surveyId : '';
+          if (!sid) return;
+          if (!next[sid]) {
+            next[sid] = { totalStudents: 0, respondedCount: 0 };
+          }
+          next[sid].totalStudents += 1;
+          if (data.submitted === true) {
+            next[sid].respondedCount += 1;
+          }
+        });
+        setSurveyStatsById(next);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
     return () => unsub();
   }, [user.uid]);
 
@@ -498,47 +535,92 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
   };
 
+  const openCreateSurveyModal = (sourceSurveyId: string | null = null) => {
+    setCloneSourceSurveyId(sourceSurveyId);
+    setShowCreateModal(true);
+  };
+
   const handleSeedSample = async () => {
     setSeedingSample(true);
     await runSafe(async () => {
-      const created = await createSampleClassSurvey(user.uid);
+      const created = await createSampleClassSurvey(user.uid, surveys);
       setActiveSurveyId(created.id);
       setActiveTab('bento');
-    }, '샘플 학급(5학년 3반) 데이터를 불러왔습니다.');
+      showToast(`샘플 학급(${created.className})을 추가했습니다.`, 'success');
+    });
     setSeedingSample(false);
   };
 
-  const handleCopyJoinCode = async () => {
-    if (!activeSurvey) return;
+  const handleCopyJoinCodeValue = async (code: string) => {
     try {
-      await navigator.clipboard.writeText(activeSurvey.joinCode);
+      await navigator.clipboard.writeText(code);
       setCopiedJoinCode(true);
-      showToast(`학급 코드(${activeSurvey.joinCode})를 복사했습니다.`, 'success');
+      showToast(`학급 코드(${code})를 복사했습니다.`, 'success');
       setTimeout(() => setCopiedJoinCode(false), 1800);
     } catch {
       showToast('클립보드 복사가 제한되었습니다. 공유 창에서 코드를 확인해 주세요.', 'error');
     }
   };
 
-  const handleToggleStatus = async () => {
+  const handleCopyJoinCode = async () => {
     if (!activeSurvey) return;
-    setTogglingStatus(true);
-    const next = activeSurvey.status === 'open' ? 'closed' : 'open';
-    await runSafe(
-      () => toggleSurveyStatus(activeSurvey, next, students, respondedIds),
-      next === 'open' ? '조사가 응답 접수 중으로 열렸습니다.' : '조사가 마감되었습니다.'
-    );
-    setTogglingStatus(false);
+    await handleCopyJoinCodeValue(activeSurvey.joinCode);
   };
 
-  const handleDeleteSurvey = async () => {
-    if (!activeSurvey) return;
+  const handleToggleStatusForSurvey = async (targetSurvey: Survey) => {
+    setTogglingSurveyId(targetSurvey.id);
+    const next = targetSurvey.status === 'open' ? 'closed' : 'open';
+    await runSafe(
+      () =>
+        targetSurvey.id === activeSurvey?.id
+          ? toggleSurveyStatus(targetSurvey, next, students, respondedIds)
+          : toggleSurveyStatusById(targetSurvey, next),
+      next === 'open'
+        ? `'${targetSurvey.className}' 조사가 응답 접수 중으로 열렸습니다.`
+        : `'${targetSurvey.className}' 조사가 마감되었습니다.`
+    );
+    setTogglingSurveyId(null);
+  };
+
+  const handleDeleteTargetSurvey = async () => {
+    if (!surveyPendingDelete) return;
+    const target = surveyPendingDelete;
     setDeletingSurvey(true);
     await runSafe(async () => {
-      await deleteSurveyCascade(activeSurvey, students, responses);
-      setConfirmDeleteSurvey(false);
-    }, '학급 조사가 영구 삭제되었습니다.');
+      await deleteSurveyCascadeById(target);
+      setSurveyPendingDelete(null);
+    }, `'${target.className}' 학급 조사가 영구 삭제되었습니다.`);
     setDeletingSurvey(false);
+  };
+
+  const handleCreateSurveySubmit = async (data: SurveySettingsSubmitData) => {
+    await runSafe(async () => {
+      const created = await createSurvey(user.uid, data);
+      let clonedCount = 0;
+      if (data.cloneRosterFromSurveyId) {
+        clonedCount = await cloneSurveyRoster(data.cloneRosterFromSurveyId, created);
+      }
+      setActiveSurveyId(created.id);
+      setActiveTab(clonedCount > 0 ? 'bento' : 'roster');
+      showToast(
+        clonedCount > 0
+          ? `'${created.className}' 새 조사를 만들고 학생 ${clonedCount}명의 명단을 복사했습니다.`
+          : `'${created.className}' 새 학급 조사를 생성했습니다.`,
+        'success'
+      );
+    });
+  };
+
+  const handleEditSurveySubmit = async (data: SurveySettingsSubmitData) => {
+    if (!editingSurvey) return;
+    const target = editingSurvey;
+    await runSafe(
+      () =>
+        target.id === activeSurvey?.id
+          ? updateSurveyDetails(target, data, students, respondedIds)
+          : updateSurveyDetailsById(target, data),
+      `'${data.className}' 조사 설정 및 문항을 저장했습니다.`
+    );
   };
 
   const handleViewStudentResponse = (studentId: string) => {
@@ -575,8 +657,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           kind: 'tab',
           id: 'bento',
           label: '벤토 대시보드',
-          shortDesc: '학급 핵심 브리핑 · KPI',
+          shortDesc: '현재 학급 핵심 브리핑 · KPI',
           icon: <LayoutGrid className="w-[18px] h-[18px]" />,
+        },
+        {
+          kind: 'tab',
+          id: 'classes',
+          label: '전체 학급 관리',
+          shortDesc: `등록된 학급 ${surveys.length}개 한눈에 보기 · 추가`,
+          icon: <FolderKanban className="w-[18px] h-[18px]" />,
         },
       ],
     },
@@ -820,7 +909,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     {section.items.map((item) => {
                       const isTab = item.kind === 'tab';
                       const isActive = isTab && activeTab === item.id;
-                      const disabled = isTab && !activeSurvey && item.id !== 'bento';
+                      const disabled =
+                        isTab && !activeSurvey && item.id !== 'bento' && item.id !== 'classes';
+                      const showClassCountBadge = isTab && item.id === 'classes' && surveys.length > 0;
 
                       const handleClick = () => {
                         if (item.kind === 'tab') {
@@ -845,9 +936,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             onClick={handleClick}
                             aria-label={item.label}
                             aria-current={isActive ? 'page' : undefined}
-                            className={`transition-all duration-150 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap ${
+                            className={`relative transition-all duration-150 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap ${
                               sidebarExpanded
-                                ? `w-full h-10 px-3 rounded-[14px] flex items-center gap-2.5 text-[13px] ${
+                                ? `w-full h-10 px-3 rounded-[14px] flex items-center justify-between gap-2 text-[13px] ${
                                     isActive
                                       ? 'bg-[#18181B] text-white font-semibold shadow-[0_8px_18px_-8px_rgba(24,24,27,0.45)]'
                                       : item.kind === 'action'
@@ -863,17 +954,41 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                   }`
                             }`}
                           >
-                            <span
-                              className={`shrink-0 ${
-                                sidebarExpanded && item.kind === 'action'
-                                  ? 'text-emerald-700'
-                                  : ''
-                              }`}
-                            >
-                              {item.icon}
+                            <span className="inline-flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`shrink-0 ${
+                                  sidebarExpanded && item.kind === 'action'
+                                    ? 'text-emerald-700'
+                                    : ''
+                                }`}
+                              >
+                                {item.icon}
+                              </span>
+                              {sidebarExpanded && (
+                                <span className="truncate">{item.label}</span>
+                              )}
                             </span>
-                            {sidebarExpanded && (
-                              <span className="truncate">{item.label}</span>
+                            {sidebarExpanded && showClassCountBadge && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums ${
+                                  isActive
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-zinc-200/80 text-zinc-700'
+                                }`}
+                              >
+                                {surveys.length}
+                              </span>
+                            )}
+                            {!sidebarExpanded && showClassCountBadge && (
+                              <span
+                                className={`absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center tabular-nums ring-2 ring-[#F5F6F8] ${
+                                  isActive
+                                    ? 'bg-lime-400 text-zinc-950'
+                                    : 'bg-[#18181B] text-white'
+                                }`}
+                              >
+                                {surveys.length}
+                              </span>
                             )}
                           </button>
 
@@ -902,6 +1017,59 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     })}
                   </div>
                 ))}
+
+                {/* Expanded Desktop Sidebar: Quick Multi-Class Switcher */}
+                {sidebarExpanded && (
+                  <div className="pt-3 border-t border-black/[0.05] space-y-1.5">
+                    <div className="px-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-zinc-500">
+                        내 학급 조사 ({surveys.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openCreateSurveyModal(null)}
+                        className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-violet-700 hover:text-violet-900 cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3 h-3" />새 학급
+                      </button>
+                    </div>
+                    <div className="space-y-1 max-h-40 overflow-y-auto pr-0.5">
+                      {surveys.map((s) => {
+                        const isCurrent = s.id === activeSurveyId;
+                        const st = surveyStatsById[s.id];
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveSurveyId(s.id);
+                              if (activeTab === 'classes') setActiveTab('bento');
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                              isCurrent
+                                ? 'bg-white text-zinc-900 font-bold border border-black/[0.08] shadow-2xs'
+                                : 'text-zinc-600 hover:bg-white/70 hover:text-zinc-900'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                  s.status === 'open' ? 'bg-emerald-500' : 'bg-zinc-400'
+                                }`}
+                              />
+                              <span className="truncate">{s.className}</span>
+                            </span>
+                            {st && (
+                              <span className="text-[10.5px] text-zinc-400 tabular-nums shrink-0">
+                                {st.respondedCount}/{st.totalStudents}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </nav>
             </div>
 
@@ -1043,7 +1211,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                           {section.items.map((item) => {
                             const isTab = item.kind === 'tab';
                             const isActive = isTab && activeTab === item.id;
-                            const disabled = isTab && !activeSurvey && item.id !== 'bento';
+                            const disabled =
+                              isTab &&
+                              !activeSurvey &&
+                              item.id !== 'bento' &&
+                              item.id !== 'classes';
                             return (
                               <button
                                 key={item.id}
@@ -1059,7 +1231,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     onOpenStudentPortal('', '', false);
                                   }
                                 }}
-                                className={`w-full flex items-center gap-3 h-10 px-3 rounded-xl text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
+                                className={`w-full flex items-center justify-between gap-3 h-10 px-3 rounded-xl text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
                                   isActive
                                     ? 'bg-[#18181B] text-white font-semibold'
                                     : item.kind === 'action'
@@ -1067,14 +1239,27 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     : 'text-zinc-700 hover:bg-zinc-100'
                                 }`}
                               >
-                                <span
-                                  className={
-                                    item.kind === 'action' ? 'text-emerald-700' : undefined
-                                  }
-                                >
-                                  {item.icon}
+                                <span className="inline-flex items-center gap-3 min-w-0">
+                                  <span
+                                    className={
+                                      item.kind === 'action' ? 'text-emerald-700' : undefined
+                                    }
+                                  >
+                                    {item.icon}
+                                  </span>
+                                  <span className="truncate">{item.label}</span>
                                 </span>
-                                <span>{item.label}</span>
+                                {isTab && item.id === 'classes' && surveys.length > 0 && (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                                      isActive
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-zinc-200 text-zinc-700'
+                                    }`}
+                                  >
+                                    {surveys.length}
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
@@ -1091,30 +1276,41 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                           type="button"
                           onClick={() => {
                             setMobileMenuOpen(false);
-                            setShowCreateModal(true);
+                            openCreateSurveyModal(null);
                           }}
                           className="text-xs font-semibold text-violet-700 hover:text-violet-900 cursor-pointer"
                         >
-                          + 새 조사
+                          + 새 학급
                         </button>
                       </div>
-                      {surveys.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => {
-                            setActiveSurveyId(s.id);
-                            setMobileMenuOpen(false);
-                          }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
-                            s.id === activeSurveyId
-                              ? 'bg-zinc-100 font-bold text-zinc-900'
-                              : 'text-zinc-600 hover:bg-zinc-50'
-                          }`}
-                        >
-                          {s.className} · {s.title}
-                        </button>
-                      ))}
+                      {surveys.map((s) => {
+                        const st = surveyStatsById[s.id];
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveSurveyId(s.id);
+                              if (activeTab === 'classes') setActiveTab('bento');
+                              setMobileMenuOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                              s.id === activeSurveyId
+                                ? 'bg-zinc-100 font-bold text-zinc-900'
+                                : 'text-zinc-600 hover:bg-zinc-50'
+                            }`}
+                          >
+                            <span className="truncate">
+                              {s.className} · {s.title}
+                            </span>
+                            {st && (
+                              <span className="text-[11px] text-zinc-400 tabular-nums shrink-0">
+                                {st.respondedCount}/{st.totalStudents}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -1162,19 +1358,26 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </button>
 
                 <div className="min-w-0 space-y-1">
-                  {/* Date & Active Class Switcher Line */}
+                  {/* Date & Prominent Multi-Class Switcher Pill + Quick '+ 새 학급' Button */}
                   <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                     <span className="font-medium">{todayLabel}</span>
                     {activeSurvey && (
                       <>
-                        <span aria-hidden="true">·</span>
                         <div className="relative" ref={classSwitcherRef}>
                           <button
                             type="button"
                             onClick={() => setClassSwitcherOpen((o) => !o)}
-                            className="inline-flex items-center gap-1 font-semibold text-zinc-800 hover:text-violet-700 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 h-7 pl-2.5 pr-2 rounded-full bg-white border border-black/[0.08] hover:border-black/[0.18] shadow-2xs font-semibold text-zinc-900 transition-colors cursor-pointer whitespace-nowrap"
                           >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                activeSurvey.status === 'open' ? 'bg-emerald-500' : 'bg-zinc-400'
+                              }`}
+                            />
                             <span>{activeSurvey.className}</span>
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#F5F6F8] text-[10.5px] font-bold text-zinc-600 tabular-nums">
+                              총 {surveys.length}개 학급
+                            </span>
                             <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
                           </button>
 
@@ -1185,32 +1388,34 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: 4, scale: 0.97 }}
                                 transition={{ duration: 0.16, ease: EASE_SPRING }}
-                                className="absolute left-0 mt-2 w-72 bg-white rounded-2xl border border-black/[0.07] shadow-[0_20px_44px_-12px_rgba(15,23,42,0.2)] p-2 z-50"
+                                className="absolute left-0 mt-2 w-80 bg-white rounded-2xl border border-black/[0.07] shadow-[0_20px_44px_-12px_rgba(15,23,42,0.2)] p-2 z-50"
                               >
                                 <div className="px-2.5 py-1.5 flex items-center justify-between">
                                   <span className="text-[11px] font-semibold text-zinc-500">
-                                    학급 조사 선택 ({surveys.length})
+                                    내 학급 조사 전환 ({surveys.length}개)
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => {
                                       setClassSwitcherOpen(false);
-                                      setShowCreateModal(true);
+                                      openCreateSurveyModal(null);
                                     }}
                                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 hover:text-violet-900 cursor-pointer"
                                   >
-                                    <Plus className="w-3 h-3" />새 조사
+                                    <Plus className="w-3 h-3" />새 학급 추가
                                   </button>
                                 </div>
-                                <div className="max-h-56 overflow-y-auto space-y-1 my-1">
+                                <div className="max-h-60 overflow-y-auto space-y-1 my-1">
                                   {surveys.map((s) => {
                                     const isCurrent = s.id === activeSurveyId;
+                                    const st = surveyStatsById[s.id];
                                     return (
                                       <button
                                         key={s.id}
                                         type="button"
                                         onClick={() => {
                                           setActiveSurveyId(s.id);
+                                          if (activeTab === 'classes') setActiveTab('bento');
                                           setClassSwitcherOpen(false);
                                         }}
                                         className={`w-full text-left px-3 py-2 rounded-xl transition-colors flex items-center justify-between gap-2 cursor-pointer ${
@@ -1229,22 +1434,44 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                             {s.title}
                                           </p>
                                         </div>
-                                        <span
-                                          className={`text-[10.5px] font-semibold shrink-0 ${
-                                            isCurrent
-                                              ? 'text-lime-300'
-                                              : s.status === 'open'
-                                              ? 'text-emerald-700'
-                                              : 'text-zinc-400'
-                                          }`}
-                                        >
-                                          {s.status === 'open' ? '진행중' : '마감'}
-                                        </span>
+                                        <div className="text-right shrink-0">
+                                          <span
+                                            className={`block text-[10.5px] font-semibold ${
+                                              isCurrent
+                                                ? 'text-lime-300'
+                                                : s.status === 'open'
+                                                ? 'text-emerald-700'
+                                                : 'text-zinc-400'
+                                            }`}
+                                          >
+                                            {s.status === 'open' ? '진행중' : '마감'}
+                                          </span>
+                                          {st && (
+                                            <span
+                                              className={`block text-[10px] tabular-nums ${
+                                                isCurrent ? 'text-zinc-400' : 'text-zinc-400'
+                                              }`}
+                                            >
+                                              {st.respondedCount}/{st.totalStudents}명
+                                            </span>
+                                          )}
+                                        </div>
                                       </button>
                                     );
                                   })}
                                 </div>
-                                <div className="pt-1.5 mt-1 border-t border-zinc-100">
+                                <div className="pt-1.5 mt-1 border-t border-zinc-100 space-y-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setClassSwitcherOpen(false);
+                                      setActiveTab('classes');
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-zinc-900 hover:bg-zinc-100 inline-flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <FolderKanban className="w-3.5 h-3.5 text-zinc-600" />
+                                    전체 학급 관리 허브 열기
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={seedingSample}
@@ -1255,13 +1482,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                                   >
                                     <Database className="w-3.5 h-3.5 text-violet-600" />
-                                    {seedingSample ? '샘플 생성 중...' : '샘플 학급 불러오기'}
+                                    {seedingSample ? '샘플 추가 중...' : '샘플 학급 추가하기'}
                                   </button>
                                 </div>
                               </motion.div>
                             )}
                           </AnimatePresence>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() => openCreateSurveyModal(null)}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-white hover:bg-[#18181B] text-zinc-700 hover:text-white border border-black/[0.08] shadow-2xs text-[11.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5" />새 학급
+                        </button>
                       </>
                     )}
                   </div>
@@ -1439,10 +1674,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             <button
                               type="button"
                               role="menuitem"
-                              disabled={togglingStatus}
+                              disabled={togglingSurveyId === activeSurvey.id}
                               onClick={() => {
                                 setOverflowMenuOpen(false);
-                                void handleToggleStatus();
+                                void handleToggleStatusForSurvey(activeSurvey);
                               }}
                               className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 flex items-center justify-between gap-2 cursor-pointer"
                             >
@@ -1462,12 +1697,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                               role="menuitem"
                               onClick={() => {
                                 setOverflowMenuOpen(false);
-                                setShowEditModal(true);
+                                setEditingSurvey(activeSurvey);
                               }}
                               className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 flex items-center gap-2 cursor-pointer"
                             >
                               <Settings className="w-3.5 h-3.5 text-zinc-500" />
                               조사 문항 및 설정
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOverflowMenuOpen(false);
+                                openCreateSurveyModal(activeSurvey.id);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-violet-700 hover:bg-violet-50 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              이 학급 명단 복사해 새 조사
                             </button>
                             <div className="my-1 border-t border-zinc-100" />
                             <button
@@ -1475,7 +1722,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                               role="menuitem"
                               onClick={() => {
                                 setOverflowMenuOpen(false);
-                                setConfirmDeleteSurvey(true);
+                                setSurveyPendingDelete(activeSurvey);
                               }}
                               className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
                             >
@@ -1515,6 +1762,35 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   <div className="xl:col-span-3 h-56 bg-white rounded-[22px] animate-pulse" />
                   <div className="xl:col-span-6 h-56 bg-white rounded-[22px] animate-pulse" />
                 </div>
+              ) : activeTab === 'classes' ? (
+                <motion.div
+                  key="classes"
+                  initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  transition={{ duration: 0.34, ease: EASE_SPRING }}
+                >
+                  <ClassSurveysManager
+                    surveys={surveys}
+                    activeSurveyId={activeSurveyId}
+                    surveyStatsById={surveyStatsById}
+                    seedingSample={seedingSample}
+                    togglingSurveyId={togglingSurveyId}
+                    onSelectSurvey={(surveyId, targetTab = 'bento') => {
+                      setActiveSurveyId(surveyId);
+                      setActiveTab(targetTab);
+                    }}
+                    onCreateNew={(sourceId = null) => openCreateSurveyModal(sourceId)}
+                    onSeedSample={() => void handleSeedSample()}
+                    onOpenShare={(surveyId) => {
+                      setActiveSurveyId(surveyId);
+                      setShowShareModal(true);
+                    }}
+                    onEditSurvey={(survey) => setEditingSurvey(survey)}
+                    onToggleStatus={(survey) => void handleToggleStatusForSurvey(survey)}
+                    onRequestDelete={(survey) => setSurveyPendingDelete(survey)}
+                    onCopyJoinCode={(code) => void handleCopyJoinCodeValue(code)}
+                  />
+                </motion.div>
               ) : !activeSurvey ? (
                 <div className="bg-white rounded-[22px] border border-black/[0.05] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.06)] p-8 sm:p-12 max-w-2xl mx-auto mt-6 text-center space-y-5">
                   <div className="space-y-2">
@@ -1522,15 +1798,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       첫 교우관계 조사를 시작해 보세요
                     </h2>
                     <p className="text-sm text-zinc-600 leading-relaxed max-w-lg mx-auto">
-                      새 학급 조사를 만들어 구글 시트 명단(학생ID, 번호, 이름, 성별, 개인 코드,
-                      상태)을 붙여넣거나, 16명 샘플 학급 데이터를 불러와 벤토 대시보드·반배정
-                      시뮬레이션을 바로 체험할 수 있습니다.
+                      새 학급 조사를 여러 개 만들어 동시에 운영할 수 있습니다. 구글 시트 명단을
+                      붙여넣거나, 16명 샘플 학급 데이터를 불러와 바로 체험해 보세요.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                    <Button variant="primary" size="md" onClick={() => setShowCreateModal(true)}>
+                    <Button
+                      variant="primary"
+                      size="md"
+                      onClick={() => openCreateSurveyModal(null)}
+                    >
                       <Plus className="w-4 h-4" />
-                      새 조사 만들기
+                      새 학급 조사 만들기
                     </Button>
                     <Button
                       variant="secondary"
@@ -1708,29 +1987,26 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {showCreateModal && (
         <SurveySettingsModal
           mode="create"
-          onClose={() => setShowCreateModal(false)}
-          onSubmit={async (data) => {
-            await runSafe(async () => {
-              const created = await createSurvey(user.uid, data);
-              setActiveSurveyId(created.id);
-              setActiveTab('roster');
-            }, `'${data.className}' 새 조사를 생성했습니다.`);
+          existingSurveys={surveys}
+          surveyStatsById={surveyStatsById}
+          initialCloneFromSurveyId={cloneSourceSurveyId}
+          onClose={() => {
+            setShowCreateModal(false);
+            setCloneSourceSurveyId(null);
           }}
+          onSubmit={handleCreateSurveySubmit}
         />
       )}
 
       {/* Edit Survey Modal */}
-      {showEditModal && activeSurvey && (
+      {editingSurvey && (
         <SurveySettingsModal
           mode="edit"
-          initialSurvey={activeSurvey}
-          onClose={() => setShowEditModal(false)}
-          onSubmit={async (data) => {
-            await runSafe(
-              () => updateSurveyDetails(activeSurvey, data, students, respondedIds),
-              '조사 설정 및 문항을 저장했습니다.'
-            );
-          }}
+          initialSurvey={editingSurvey}
+          existingSurveys={surveys}
+          surveyStatsById={surveyStatsById}
+          onClose={() => setEditingSurvey(null)}
+          onSubmit={handleEditSurveySubmit}
         />
       )}
 
@@ -1738,8 +2014,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {showShareModal && activeSurvey && (
         <StudentShareModal
           survey={activeSurvey}
-          totalStudents={students.length}
-          respondedCount={respondedIds.size}
+          totalStudents={
+            loadingSurveyData
+              ? surveyStatsById[activeSurvey.id]?.totalStudents ?? students.length
+              : students.length
+          }
+          respondedCount={
+            loadingSurveyData
+              ? surveyStatsById[activeSurvey.id]?.respondedCount ?? respondedIds.size
+              : respondedIds.size
+          }
           onClose={() => setShowShareModal(false)}
           onOpenKioskInCurrentTab={() => onOpenStudentPortal(activeSurvey.joinCode, '', true)}
         />
@@ -1747,24 +2031,29 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
       {/* Delete Survey Confirmation Modal */}
       <ConfirmDialog
-        open={Boolean(confirmDeleteSurvey && activeSurvey)}
+        open={Boolean(surveyPendingDelete)}
         title="이 교우관계 조사를 영구 삭제할까요?"
         description={
-          activeSurvey ? (
+          surveyPendingDelete ? (
             <>
-              <strong className="text-slate-900">
-                {activeSurvey.className} — {activeSurvey.title}
+              <strong className="text-zinc-900">
+                {surveyPendingDelete.className} — {surveyPendingDelete.title}
               </strong>
-              의 학생 명단({students.length}명)과 제출된 응답({responses.length}건)이 영구적으로
-              삭제되며 복구할 수 없습니다.
+              의 학생 명단(
+              {surveyStatsById[surveyPendingDelete.id]?.totalStudents ??
+                (surveyPendingDelete.id === activeSurvey?.id ? students.length : 0)}
+              명)과 제출된 응답(
+              {surveyStatsById[surveyPendingDelete.id]?.respondedCount ??
+                (surveyPendingDelete.id === activeSurvey?.id ? responses.length : 0)}
+              건)이 영구적으로 삭제되며 복구할 수 없습니다.
             </>
           ) : null
         }
         confirmLabel="영구 삭제"
         destructive
         loading={deletingSurvey}
-        onConfirm={handleDeleteSurvey}
-        onCancel={() => setConfirmDeleteSurvey(false)}
+        onConfirm={handleDeleteTargetSurvey}
+        onCancel={() => setSurveyPendingDelete(null)}
       />
     </LayoutGroup>
   );

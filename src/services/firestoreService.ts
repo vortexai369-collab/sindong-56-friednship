@@ -332,6 +332,174 @@ export async function deleteSurveyCascade(
   }
 }
 
+/**
+ * Toggles any owned survey's open/closed status directly by ID (works even when the survey is not currently active).
+ */
+export async function toggleSurveyStatusById(
+  survey: Survey,
+  nextStatus: SurveyStatus
+): Promise<void> {
+  const path = `surveys/${survey.id}`;
+  try {
+    const invSnap = await getDocs(
+      query(collection(db, 'surveyInvites'), where('ownerId', '==', survey.ownerId))
+    );
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'surveys', survey.id), {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    invSnap.forEach((d) => {
+      if (d.data().surveyId === survey.id) {
+        batch.update(d.ref, {
+          surveyStatus: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Updates any owned survey's metadata & questions directly by ID, syncing its invites even if not currently active.
+ */
+export async function updateSurveyDetailsById(
+  survey: Survey,
+  updates: {
+    title: string;
+    className: string;
+    academicYear: string;
+    joinCode: string;
+    questions: SurveyQuestion[];
+    allowTeacherNote: boolean;
+  }
+): Promise<void> {
+  const path = `surveys/${survey.id}`;
+  try {
+    const [studentsSnap, responsesSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'surveys', survey.id, 'students'),
+          where('ownerId', '==', survey.ownerId)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'surveys', survey.id, 'responses'),
+          where('ownerId', '==', survey.ownerId)
+        )
+      ),
+    ]);
+
+    const loadedStudents: Student[] = studentsSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: data.ownerId,
+        surveyId: data.surveyId,
+        studentCode: data.studentCode,
+        number: Number(data.number),
+        name: data.name,
+        gender: data.gender,
+        accessCode: data.accessCode,
+        status: data.status,
+        memo: data.memo || '',
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
+    const loadedRespondedIds = new Set<string>(responsesSnap.docs.map((d) => d.id));
+
+    await updateSurveyDetails(survey, updates, loadedStudents, loadedRespondedIds);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Deletes any owned survey and all its subcollections/invites directly by ID (works even when not currently active).
+ */
+export async function deleteSurveyCascadeById(survey: Survey): Promise<void> {
+  const path = `surveys/${survey.id}`;
+  try {
+    const [invSnap, studentsSnap, responsesSnap] = await Promise.all([
+      getDocs(query(collection(db, 'surveyInvites'), where('ownerId', '==', survey.ownerId))),
+      getDocs(
+        query(
+          collection(db, 'surveys', survey.id, 'students'),
+          where('ownerId', '==', survey.ownerId)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'surveys', survey.id, 'responses'),
+          where('ownerId', '==', survey.ownerId)
+        )
+      ),
+    ]);
+
+    const batch = writeBatch(db);
+    invSnap.forEach((d) => {
+      if (d.data().surveyId === survey.id) {
+        batch.delete(d.ref);
+      }
+    });
+    responsesSnap.forEach((d) => {
+      batch.delete(d.ref);
+    });
+    studentsSnap.forEach((d) => {
+      batch.delete(d.ref);
+    });
+
+    await batch.commit();
+    await deleteDoc(doc(db, 'surveys', survey.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Clones the student roster from an existing survey into a newly created survey with fresh access codes
+ * and reset '미응답' status (ideal for 1학기 -> 2학기 longitudinal tracking).
+ */
+export async function cloneSurveyRoster(
+  sourceSurveyId: string,
+  targetSurvey: Survey
+): Promise<number> {
+  const sourcePath = `surveys/${sourceSurveyId}/students`;
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'surveys', sourceSurveyId, 'students'),
+        where('ownerId', '==', targetSurvey.ownerId)
+      )
+    );
+    const rows: ParsedRosterRow[] = snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          studentCode: clampString(data.studentCode || '', SCHEMA_LIMITS.STUDENT_CODE_MAX),
+          number: Math.max(1, Math.min(100, Number(data.number) || 1)),
+          name: clampString(data.name || '', SCHEMA_LIMITS.NAME_MAX),
+          gender: data.gender === '여' ? ('여' as Gender) : ('남' as Gender),
+          accessCode: '',
+          status: '미응답' as const,
+        };
+      })
+      .filter((r) => r.name.length > 0)
+      .sort((a, b) => a.number - b.number);
+
+    if (rows.length === 0) return 0;
+    await bulkImportStudents(targetSurvey, rows, [], new Set(), false);
+    return rows.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, sourcePath);
+  }
+}
+
 export async function addStudent(
   survey: Survey,
   data: {
@@ -715,12 +883,28 @@ export async function submitStudentResponse(
  * Seeds a complete 16-student sample classroom with 14 realistic responses (2 remaining 미응답)
  * so teachers can immediately explore the sociogram, matrix, and kiosk mode.
  */
-export async function createSampleClassSurvey(ownerId: string): Promise<Survey> {
+export async function createSampleClassSurvey(
+  ownerId: string,
+  existingSurveys: Survey[] = []
+): Promise<Survey> {
+  const existingNames = new Set(existingSurveys.map((s) => s.className.trim()));
+  const existingJoinCodes = new Set(existingSurveys.map((s) => s.joinCode.toUpperCase()));
+
+  const sampleCandidates = ['5학년 3반', '5학년 4반', '6학년 1반', '6학년 2반', '4학년 1반', '4학년 2반'];
+  const chosenClassName =
+    sampleCandidates.find((c) => !existingNames.has(c)) ||
+    `샘플 학급 ${existingSurveys.length + 1}반`;
+
+  let joinCode = generateJoinCode();
+  for (let i = 0; i < 30 && existingJoinCodes.has(joinCode); i++) {
+    joinCode = generateJoinCode();
+  }
+
   const survey = await createSurvey(ownerId, {
     title: '1학기 교우관계 조사 (샘플)',
-    className: '5학년 3반',
-    academicYear: '2026',
-    joinCode: generateJoinCode(),
+    className: chosenClassName,
+    academicYear: String(new Date().getFullYear()),
+    joinCode,
     questions: DEFAULT_QUESTIONS,
     allowTeacherNote: true,
   });
