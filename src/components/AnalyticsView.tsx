@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpDown, Download, MessageSquare, Save, Scale, UserSearch } from 'lucide-react';
+import {
+  ArrowUpDown,
+  BarChart3,
+  Download,
+  Grid3X3,
+  MessageSquare,
+  Save,
+  Scale,
+  UserSearch,
+} from 'lucide-react';
 import {
   ClosenessScore,
   PeerRating,
@@ -14,8 +23,13 @@ import {
   formatScoreLabel,
   triggerCsvDownload,
 } from '../utils/sociometry';
+import { GENDER_STYLE } from '../constants/closenessTheme';
 import { ClosenessAnalysisPanel } from './ClosenessAnalysisPanel';
-import { ClosenessHeatmap } from './ClosenessHeatmap';
+import { PageHeader } from './ui/PageHeader';
+import { Button } from './ui/Button';
+import { SegmentedControl } from './ui/SegmentedControl';
+import { EmptyState } from './ui/EmptyState';
+import { useToast } from './ui/ToastProvider';
 
 interface AnalyticsViewProps {
   survey: Survey;
@@ -23,6 +37,8 @@ interface AnalyticsViewProps {
   responses: SurveyResponse[];
   initialSelectedStudentId?: string | null;
   onSaveMemo: (studentId: string, memo: string) => Promise<void>;
+  onNavigateTab?: (tab: 'roster' | 'heatmap' | 'sociogram' | 'report') => void;
+  onOpenShareModal?: () => void;
 }
 
 type SortKey =
@@ -33,7 +49,7 @@ type SortKey =
   | 'positiveIn'
   | 'mutual'
   | 'negativeIn';
-type AnalyticsSubTab = 'closeness' | 'responses' | 'asymmetric' | 'metrics' | 'matrix' | 'notes';
+type AnalyticsSubTab = 'closeness' | 'responses' | 'asymmetric' | 'metrics' | 'notes';
 
 const TYPE_TEXT_COLOR: Record<SociometricType, string> = {
   인기형: 'text-emerald-700',
@@ -41,16 +57,16 @@ const TYPE_TEXT_COLOR: Record<SociometricType, string> = {
   '고립·관심형': 'text-amber-700',
   '갈등·주의형': 'text-red-700',
   양면형: 'text-violet-700',
-  미분류: 'text-slate-500',
+  미분류: 'text-slate-600',
 };
 
 function scoreColorClass(score: ClosenessScore | undefined | null): string {
   if (score === 2) return 'text-emerald-700 font-semibold';
   if (score === 1) return 'text-blue-700 font-semibold';
-  if (score === 0) return 'text-slate-500';
+  if (score === 0) return 'text-slate-600';
   if (score === -1) return 'text-amber-700 font-semibold';
   if (score === -2) return 'text-red-700 font-semibold';
-  return 'text-slate-400';
+  return 'text-slate-500';
 }
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
@@ -59,14 +75,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   responses,
   initialSelectedStudentId = null,
   onSaveMemo,
+  onNavigateTab,
+  onOpenShareModal,
 }) => {
+  const { showToast } = useToast();
   const [subTab, setSubTab] = useState<AnalyticsSubTab>(
     initialSelectedStudentId ? 'responses' : 'closeness'
   );
   const [sortKey, setSortKey] = useState<SortKey>('number');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
 
-  // Individual student response viewer state
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
     initialSelectedStudentId
   );
@@ -93,7 +111,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     return map;
   }, [responses]);
 
-  // Sync external navigation to a specific student's response
   useEffect(() => {
     if (initialSelectedStudentId) {
       setSelectedStudentId(initialSelectedStudentId);
@@ -101,7 +118,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
   }, [initialSelectedStudentId]);
 
-  // Default select first responded student
   useEffect(() => {
     if (!selectedStudentId && orderedStudents.length > 0) {
       const firstResponded = orderedStudents.find((s) => responseByStudentId[s.id]);
@@ -120,19 +136,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
   }, [selectedStudent?.id, selectedStudent?.memo]);
 
-  // Helper to look up pairwise rating from A -> B
   const getRatingBetween = (fromId: string, toId: string): PeerRating | null => {
     const resp = responseByStudentId[fromId];
     if (!resp?.peerRatings?.length) return null;
     return resp.peerRatings.find((r) => r.targetId === toId) || null;
   };
 
-  // Build rows for selected student's 1:1 responses
   const selectedStudentRatingRows = useMemo(() => {
     if (!selectedStudent || !selectedResponse) return [];
     const peerRatings = selectedResponse.peerRatings || [];
 
-    // If new peerRatings exist, show all rated classmates with reciprocal score
     if (peerRatings.length > 0) {
       const ratingByTarget: Record<string, PeerRating> = {};
       peerRatings.forEach((r) => {
@@ -144,8 +157,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         .map((target) => {
           const given = ratingByTarget[target.id] || null;
           const reverse = getRatingBetween(target.id, selectedStudent.id);
-          const gap =
-            given && reverse ? Math.abs(given.score - reverse.score) : null;
+          const gap = given && reverse ? Math.abs(given.score - reverse.score) : null;
           return { target, given, reverse, gap };
         })
         .filter((row) => {
@@ -155,7 +167,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           if (scoreFilter === 'neutral') return sc === 0;
           return true;
         })
-        .sort((a, b) => (b.given?.score ?? -99) - (a.given?.score ?? -99) || a.target.number - b.target.number);
+        .sort(
+          (a, b) =>
+            (b.given?.score ?? -99) - (a.given?.score ?? -99) ||
+            a.target.number - b.target.number
+        );
     }
 
     return [];
@@ -193,7 +209,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     return arr;
   }, [analytics.metricsList, sortKey, sortAsc]);
 
-  // Combine general teacherNote AND per-friend private notes
   const allPrivateNotes = useMemo(() => {
     const list: Array<{
       id: string;
@@ -248,6 +263,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const handleDownloadCsv = () => {
     const csv = exportAnalyticsToCsv(analytics);
     triggerCsvDownload(csv, `${survey.className}_교우관계분석.csv`);
+    showToast('분석 결과 CSV 파일을 다운로드했습니다.', 'success');
   };
 
   const handleSaveMemoClick = async () => {
@@ -268,107 +284,112 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   if (students.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-2">
-        <p className="text-base font-semibold text-slate-900">분석할 학생 데이터가 없습니다</p>
-        <p className="text-sm text-slate-500">
-          학생 명단을 등록하고 설문 응답이 수집되면 교사 전용 개별 응답표와 관계 분석이 자동으로
-          생성됩니다.
-        </p>
+      <div className="space-y-5">
+        <PageHeader
+          title="학생 응답 · 세부 분석"
+          subtitle={`${survey.className} · 개별 상담 기록 및 관계 온도차 분석`}
+        />
+        <EmptyState
+          icon={<BarChart3 className="w-6 h-6" />}
+          title="분석할 학생 데이터가 없습니다"
+          description="학생 명단을 등록하고 설문 응답이 수집되면 교사 전용 개별 응답표, 관계 온도차, 비공개 상담 메모가 자동으로 정리됩니다."
+          actionLabel={onNavigateTab ? '학생 명단 등록하기' : undefined}
+          onAction={onNavigateTab ? () => onNavigateTab('roster') : undefined}
+          secondaryActionLabel={onOpenShareModal ? '학생 입장 창 공유' : undefined}
+          onSecondaryAction={onOpenShareModal}
+        />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <PageHeader
+        title="학생 응답 · 세부 분석"
+        subtitle={`${survey.className} · 응답 ${analytics.respondedCount}/${analytics.totalStudents}명 (${analytics.responseRate}%) · 개별 응답 열람 및 상담 메모 관리`}
+        actions={
+          <>
+            {onNavigateTab && (
+              <Button variant="secondary" size="sm" onClick={() => onNavigateTab('heatmap')}>
+                <Grid3X3 className="w-4 h-4 text-emerald-700" />
+                친밀도 히트맵으로 이동
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" onClick={handleDownloadCsv}>
+              <Download className="w-4 h-4" />
+              분석 CSV 다운로드
+            </Button>
+          </>
+        }
+      />
+
       {/* 4-Column KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
-          <p className="text-xs font-medium text-slate-500">응답 완료율</p>
-          <p className="text-2xl font-bold text-slate-900 tabular-nums">
+        <div className="bento-card p-5 space-y-1.5">
+          <p className="text-[12px] font-semibold text-zinc-500">응답 완료율</p>
+          <p className="text-[26px] font-bold text-zinc-900 tracking-tight tabular-nums">
             {analytics.responseRate}%
           </p>
-          <p className="text-xs text-slate-500 tabular-nums">
+          <p className="text-xs text-zinc-500 tabular-nums">
             {analytics.respondedCount} / {analytics.totalStudents}명 응답
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
-          <p className="text-xs font-medium text-slate-500">학급 평균 친밀도</p>
+        <div className="bento-card p-5 space-y-1.5">
+          <p className="text-[12px] font-semibold text-zinc-500">학급 평균 친밀도</p>
           <p
-            className={`text-2xl font-bold tabular-nums ${
+            className={`text-[26px] font-bold tracking-tight tabular-nums ${
               (analytics.closenessSummary.classAvgCloseness ?? 0) >= 0.2
-                ? 'text-emerald-700'
+                ? 'text-emerald-600'
                 : (analytics.closenessSummary.classAvgCloseness ?? 0) < 0
                 ? 'text-red-600'
-                : 'text-slate-900'
+                : 'text-zinc-900'
             }`}
           >
             {analytics.closenessSummary.classAvgCloseness !== null
               ? `${analytics.closenessSummary.classAvgCloseness > 0 ? '+' : ''}${analytics.closenessSummary.classAvgCloseness.toFixed(2)}`
               : '—'}
           </p>
-          <p className="text-xs text-slate-500 tabular-nums">
+          <p className="text-xs text-zinc-500 tabular-nums">
             핵심 단짝(+2↔+2) {analytics.closenessSummary.bestMutualPairs.length}쌍 · 응집도{' '}
             {analytics.reciprocityRate}%
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
-          <p className="text-xs font-medium text-slate-500">관계 온도차 감지</p>
-          <p className="text-2xl font-bold text-blue-700 tabular-nums">
+        <div className="bento-card p-5 space-y-1.5">
+          <p className="text-[12px] font-semibold text-zinc-500">관계 온도차 감지</p>
+          <p className="text-[26px] font-bold text-violet-600 tracking-tight tabular-nums">
             {analytics.asymmetricPairs.length}쌍
           </p>
-          <p className="text-xs text-slate-500">친밀도 인식 차이 2단계 이상</p>
+          <p className="text-xs text-zinc-500">친밀도 인식 차이 2단계 이상</p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
-          <p className="text-xs font-medium text-slate-500">관심 관찰 대상</p>
-          <p className="text-2xl font-bold text-amber-700 tabular-nums">
+        <div className="bento-card p-5 space-y-1.5">
+          <p className="text-[12px] font-semibold text-zinc-500">관심 관찰 대상</p>
+          <p className="text-[26px] font-bold text-amber-600 tracking-tight tabular-nums">
             {analytics.attentionStudents.length}명
           </p>
-          <p className="text-xs text-slate-500 tabular-nums">
+          <p className="text-xs text-zinc-500 tabular-nums">
             고립 {analytics.typeCounts['고립·관심형']} · 갈등 {analytics.typeCounts['갈등·주의형']} ·
             양면 {analytics.typeCounts['양면형']}
           </p>
         </div>
       </div>
 
-      {/* Sub-navigation + Export */}
+      {/* Unified Sub-navigation (Duplicate heatmap tab removed per P0-6) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
-          {(
-            [
-              { id: 'closeness', label: '친밀도 분석' },
-              { id: 'responses', label: `학생별 응답 보기 (${responses.length})` },
-              { id: 'asymmetric', label: `관계 온도차 (${analytics.asymmetricPairs.length})` },
-              { id: 'metrics', label: '학생별 지표표' },
-              { id: 'matrix', label: '친밀도 히트맵' },
-              { id: 'notes', label: `비공개 메모 (${allPrivateNotes.length})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSubTab(tab.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                subTab === tab.id
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleDownloadCsv}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          분석 결과 CSV 다운로드
-        </button>
+        <SegmentedControl
+          ariaLabel="세부 분석 하위 탭"
+          value={subTab}
+          onChange={setSubTab}
+          options={[
+            { value: 'closeness', label: '친밀도 분석' },
+            { value: 'responses', label: '학생별 응답', badge: responses.length },
+            { value: 'asymmetric', label: '관계 온도차', badge: analytics.asymmetricPairs.length },
+            { value: 'metrics', label: '학생별 지표표' },
+            { value: 'notes', label: '비공개 메모', badge: allPrivateNotes.length },
+          ]}
+        />
       </div>
 
       {/* SubTab 0: Comprehensive 5-Level Closeness Analytics */}
@@ -386,12 +407,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {subTab === 'responses' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left Student Picker */}
-          <div className="lg:col-span-3 bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2 text-xs font-semibold text-slate-700">
-              <UserSearch className="w-3.5 h-3.5 text-slate-500" />
+          <div className="lg:col-span-3 bento-card overflow-hidden">
+            <div className="px-4 py-3 border-b border-black/[0.05] bg-[#F7F8FA] flex items-center gap-2 text-xs font-semibold text-zinc-700">
+              <UserSearch className="w-4 h-4 text-zinc-500" />
               학생 선택 (교사 전용 열람)
             </div>
-            <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
+            <div className="divide-y divide-black/[0.04] max-h-[600px] overflow-y-auto">
               {orderedStudents.map((stu) => {
                 const hasResp = Boolean(responseByStudentId[stu.id]);
                 const isSelected = stu.id === selectedStudentId;
@@ -400,16 +421,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     key={stu.id}
                     type="button"
                     onClick={() => setSelectedStudentId(stu.id)}
-                    className={`w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                    className={`w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-white hover:bg-slate-50 text-slate-800'
+                        ? 'bg-[#18181B] text-white'
+                        : 'bg-white hover:bg-[#F7F8FA] text-zinc-900'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={`font-mono text-xs w-5 tabular-nums ${
-                          isSelected ? 'text-slate-400' : 'text-slate-400'
+                          isSelected ? 'text-slate-300' : 'text-slate-500'
                         }`}
                       >
                         {stu.number}
@@ -417,14 +438,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                       <span className="text-sm font-medium truncate">{stu.name}</span>
                     </div>
                     <span
-                      className={`text-[11px] whitespace-nowrap ${
+                      className={`text-xs whitespace-nowrap ${
                         isSelected
                           ? hasResp
                             ? 'text-emerald-300'
-                            : 'text-slate-400'
+                            : 'text-slate-300'
                           : hasResp
-                          ? 'text-emerald-700 font-medium'
-                          : 'text-slate-400'
+                          ? 'text-emerald-700 font-semibold'
+                          : 'text-slate-500'
                       }`}
                     >
                       {hasResp ? '응답완료' : '미응답'}
@@ -436,14 +457,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           {/* Right Detailed Individual Response Sheet */}
-          <div className="lg:col-span-9 bg-white border border-slate-200 rounded-xl p-6 space-y-6">
+          <div className="lg:col-span-9 bento-card p-5 sm:p-6 space-y-5">
             {selectedStudent ? (
               <>
-                <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
+                <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-black/[0.06]">
                   <div>
-                    <p className="text-xs text-slate-500 tabular-nums">
+                    <p className="text-xs text-slate-600 tabular-nums">
                       {selectedStudent.studentCode} · {selectedStudent.number}번 ·{' '}
-                      {selectedStudent.gender} ·{' '}
+                      <span className={GENDER_STYLE[selectedStudent.gender].textClass}>
+                        {selectedStudent.gender}
+                      </span>{' '}
+                      ·{' '}
                       <span
                         className={`font-semibold ${
                           TYPE_TEXT_COLOR[selectedMetric?.sociometricType || '미분류']
@@ -452,7 +476,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         {selectedMetric?.sociometricType || '미분류'}
                       </span>
                     </p>
-                    <h2 className="text-xl font-bold text-slate-900 mt-0.5">
+                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">
                       {selectedStudent.name} 학생의 개별 설문 응답
                     </h2>
                   </div>
@@ -460,7 +484,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   {selectedMetric && (
                     <div className="flex items-center gap-5 text-xs tabular-nums">
                       <div>
-                        <span className="text-slate-500 block">받은 평균 친밀도</span>
+                        <span className="text-slate-600 block">받은 평균 친밀도</span>
                         <span className="text-base font-bold text-slate-900">
                           {selectedMetric.avgClosenessReceived !== null
                             ? `${selectedMetric.avgClosenessReceived > 0 ? '+' : ''}${selectedMetric.avgClosenessReceived.toFixed(2)}`
@@ -468,14 +492,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">상호 친구</span>
+                        <span className="text-slate-600 block">상호 친구</span>
                         <span className="text-base font-bold text-emerald-700">
                           {selectedMetric.mutualIds.length}명
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">불편·어색 받음</span>
-                        <span className="text-base font-bold text-red-600">
+                        <span className="text-slate-600 block">불편·어색 받음</span>
+                        <span className="text-base font-bold text-red-700">
                           {selectedMetric.negativeIn}명
                         </span>
                       </div>
@@ -484,20 +508,20 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </div>
 
                 {!selectedResponse ? (
-                  <div className="py-10 text-center text-sm text-slate-500">
+                  <div className="py-10 text-center text-sm text-slate-600">
                     {selectedStudent.name} 학생은 아직 설문 응답을 제출하지 않았습니다.
                   </div>
                 ) : (
                   <>
                     {/* Teacher-configured Survey Questions Answers */}
                     {selectedResponse.answers.length > 0 && (
-                      <div className="border border-slate-200 rounded-lg overflow-hidden">
-                        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                          <p className="text-xs font-semibold text-slate-700">
+                      <div className="border border-black/[0.06] rounded-2xl overflow-hidden">
+                        <div className="px-4 py-2.5 bg-[#F7F8FA] border-b border-black/[0.05] flex items-center justify-between">
+                          <p className="text-xs font-semibold text-zinc-800">
                             조사 문항별 응답 ({selectedResponse.answers.length}문항)
                           </p>
-                          <span className="text-[11px] text-slate-500">
-                            선생님이 설정한 문항별 학생 선택 결과
+                          <span className="text-xs text-zinc-500">
+                            설정한 문항별 학생 선택 결과
                           </span>
                         </div>
                         <div className="divide-y divide-slate-100">
@@ -510,16 +534,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                 className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                               >
                                 <div className="min-w-0">
-                                  <p className="text-xs font-medium text-slate-600">
-                                    <span className="font-mono text-slate-400 mr-1.5">
+                                  <p className="text-xs font-medium text-slate-700">
+                                    <span className="font-mono text-slate-500 mr-1.5">
                                       Q{idx + 1}
                                     </span>
                                     <span
                                       className={`font-semibold mr-1.5 ${
-                                        isNeg ? 'text-red-600' : 'text-blue-700'
+                                        isNeg ? 'text-red-700' : 'text-blue-700'
                                       }`}
                                     >
-                                      [{isNeg ? '갈등·불편' : '긍정'}]
+                                      [{isNeg ? '불편·갈등' : '긍정'}]
                                     </span>
                                     {qObj?.text || ans.questionId}
                                   </p>
@@ -539,7 +563,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                       </button>
                                     ))
                                   ) : (
-                                    <span className="text-slate-400">해당 없음 (선택 안 함)</span>
+                                    <span className="text-slate-500">해당 없음 (선택 안 함)</span>
                                   )}
                                 </div>
                               </div>
@@ -552,48 +576,34 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     {/* 1:1 Peer Ratings Section */}
                     {selectedResponse.peerRatings && selectedResponse.peerRatings.length > 0 && (
                       <div className="space-y-3">
-                        {/* Filter by Score */}
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-                            {(
-                              [
-                                { id: 'all', label: '전체 친구' },
-                                { id: 'positive', label: '친함 (+1/+2)' },
-                                { id: 'negative', label: '어색·불편 (-1/-2)' },
-                                { id: 'neutral', label: '보통 (0)' },
-                              ] as const
-                            ).map((f) => (
-                              <button
-                                key={f.id}
-                                type="button"
-                                onClick={() => setScoreFilter(f.id)}
-                                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                                  scoreFilter === f.id
-                                    ? 'bg-white text-slate-900 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                              >
-                                {f.label}
-                              </button>
-                            ))}
-                          </div>
-                          <span className="text-xs text-slate-500 tabular-nums">
-                            친구별 친밀도 표시 {selectedStudentRatingRows.length}명
+                          <SegmentedControl
+                            ariaLabel="친밀도 점수 필터"
+                            value={scoreFilter}
+                            onChange={setScoreFilter}
+                            options={[
+                              { value: 'all', label: '전체 친구' },
+                              { value: 'positive', label: '친함 (+1/+2)' },
+                              { value: 'negative', label: '불편·어색 (-1/-2)' },
+                              { value: 'neutral', label: '보통 (0)' },
+                            ]}
+                          />
+                          <span className="text-xs text-slate-600 tabular-nums">
+                            표시 {selectedStudentRatingRows.length}명
                           </span>
                         </div>
 
-                        {/* 1:1 Peer Ratings Table */}
-                        <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                        <div className="overflow-x-auto border border-black/[0.06] rounded-2xl">
                           <table className="w-full text-sm border-collapse">
                             <thead>
-                              <tr className="bg-slate-50 border-b border-slate-200 text-left text-xs font-semibold text-slate-600">
-                                <th className="py-2.5 px-3 whitespace-nowrap">대상 친구</th>
-                                <th className="py-2.5 px-3 whitespace-nowrap">
+                              <tr className="h-10 bg-[#F7F8FA] border-b border-black/[0.05] text-left text-xs font-semibold text-zinc-500">
+                                <th className="px-3 whitespace-nowrap">대상 친구</th>
+                                <th className="px-3 whitespace-nowrap">
                                   {selectedStudent.name}의 평가
                                 </th>
-                                <th className="py-2.5 px-3 whitespace-nowrap">상대방의 맞평가</th>
-                                <th className="py-2.5 px-3 whitespace-nowrap">관계 태그</th>
-                                <th className="py-2.5 px-3 whitespace-nowrap">개별 메모</th>
+                                <th className="px-3 whitespace-nowrap">상대방의 맞평가</th>
+                                <th className="px-3 whitespace-nowrap">관계 태그</th>
+                                <th className="px-3 whitespace-nowrap">개별 메모</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -601,36 +611,36 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                 <tr>
                                   <td
                                     colSpan={5}
-                                    className="py-8 text-center text-xs text-slate-500"
+                                    className="py-8 text-center text-xs text-slate-600"
                                   >
                                     선택한 필터에 해당하는 친구가 없습니다.
                                   </td>
                                 </tr>
                               ) : (
                                 selectedStudentRatingRows.map(({ target, given, reverse, gap }) => (
-                                  <tr key={target.id} className="hover:bg-slate-50/70">
-                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                  <tr key={target.id} className="hover:bg-slate-50/80 h-11">
+                                    <td className="py-2 px-3 whitespace-nowrap">
                                       <button
                                         type="button"
                                         onClick={() => setSelectedStudentId(target.id)}
                                         className="text-left hover:text-blue-700 cursor-pointer"
                                       >
-                                        <span className="font-mono text-xs text-slate-400 mr-1.5 tabular-nums">
+                                        <span className="font-mono text-xs text-slate-500 mr-1.5 tabular-nums">
                                           {target.number}
                                         </span>
-                                        <span className="font-medium text-slate-900">
+                                        <span className="font-semibold text-slate-900">
                                           {target.name}
                                         </span>
                                       </button>
                                     </td>
                                     <td
-                                      className={`py-2.5 px-3 text-xs whitespace-nowrap tabular-nums ${scoreColorClass(
+                                      className={`py-2 px-3 text-xs whitespace-nowrap tabular-nums ${scoreColorClass(
                                         given?.score
                                       )}`}
                                     >
                                       {formatScoreLabel(given?.score)}
                                     </td>
-                                    <td className="py-2.5 px-3 text-xs whitespace-nowrap tabular-nums">
+                                    <td className="py-2 px-3 text-xs whitespace-nowrap tabular-nums">
                                       <span className={scoreColorClass(reverse?.score)}>
                                         {reverse ? formatScoreLabel(reverse.score) : '미응답'}
                                       </span>
@@ -640,12 +650,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                         </span>
                                       )}
                                     </td>
-                                    <td className="py-2.5 px-3 text-xs text-slate-700">
+                                    <td className="py-2 px-3 text-xs text-slate-700">
                                       {given?.tags?.length
                                         ? given.tags.map((t) => `#${t}`).join('  ')
                                         : '—'}
                                     </td>
-                                    <td className="py-2.5 px-3 text-xs text-slate-600 max-w-[220px]">
+                                    <td className="py-2 px-3 text-xs text-slate-600 max-w-[220px]">
                                       {given?.note ? given.note : '—'}
                                     </td>
                                   </tr>
@@ -660,28 +670,28 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 )}
 
                 {/* Student General Note + Teacher Counseling Memo */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-black/[0.06]">
                   <div className="space-y-1.5">
-                    <p className="text-xs font-semibold text-blue-700">
+                    <p className="text-xs font-semibold text-zinc-700">
                       {selectedStudent.name} 학생이 선생님께 남긴 말
                     </p>
-                    <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70 text-sm text-slate-700 min-h-[88px] whitespace-pre-wrap">
+                    <div className="p-4 rounded-2xl bg-[#F7F8FA] border border-black/[0.05] text-sm text-zinc-800 min-h-[96px] whitespace-pre-wrap">
                       {selectedResponse?.teacherNote?.trim()
                         ? selectedResponse.teacherNote
                         : '작성된 메시지가 없습니다.'}
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <label
                         htmlFor="analytics-memo-input"
-                        className="text-xs font-semibold text-slate-700"
+                        className="text-xs font-semibold text-zinc-800"
                       >
                         교사 비공개 상담 메모
                       </label>
                       {memoSaved && (
-                        <span className="text-xs font-medium text-emerald-700">저장됨</span>
+                        <span className="text-xs font-semibold text-emerald-700">저장됨</span>
                       )}
                     </div>
                     <textarea
@@ -694,17 +704,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         setMemoSaved(false);
                       }}
                       placeholder="이 학생의 교우관계 관찰 내용이나 상담 기록을 남겨두세요..."
-                      className="w-full p-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 resize-none"
+                      className="w-full p-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 border border-black/[0.08] rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/20 focus-visible:border-violet-600 resize-none"
                     />
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="sm"
                       onClick={handleSaveMemoClick}
                       disabled={savingMemo}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
                     >
-                      <Save className="w-3.5 h-3.5" />
+                      <Save className="w-4 h-4" />
                       {savingMemo ? '저장 중...' : '메모 저장'}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </>
@@ -715,67 +725,65 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* SubTab 2: Asymmetric Temperature-Gap Analysis */}
       {subTab === 'asymmetric' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Scale className="w-4 h-4 text-blue-700" />
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  관계 온도차 (인식 비대칭 쌍) 자동 분석
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  서로 응답한 두 학생 사이에서 친밀도 평가가 2단계 이상 차이나는 쌍을 자동으로
-                  추출합니다.
-                </p>
-              </div>
+        <div className="bento-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-black/[0.05] flex items-center gap-2.5">
+            <Scale className="w-4 h-4 text-violet-600 shrink-0" />
+            <div>
+              <h2 className="text-[15px] font-semibold text-zinc-900">
+                관계 온도차 (인식 비대칭 쌍) 자동 분석
+              </h2>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                서로 응답한 두 학생 사이에서 친밀도 평가가 2단계 이상 차이나는 쌍을 자동으로
+                추출합니다.
+              </p>
             </div>
           </div>
 
           {analytics.asymmetricPairs.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
+            <div className="p-10 text-center text-sm text-zinc-500">
               친밀도 평가가 2단계 이상 차이나는 비대칭 관계 쌍이 아직 발견되지 않았습니다.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-left text-xs font-semibold text-slate-600">
-                    <th className="py-2.5 px-4 whitespace-nowrap">학생 A → 학생 B</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">A의 평가</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">B의 맞평가</th>
-                    <th className="py-2.5 px-4 text-right whitespace-nowrap">온도차</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">선택 태그 비교</th>
-                    <th className="py-2.5 px-4 text-right whitespace-nowrap">상세</th>
+                  <tr className="h-10 bg-[#F7F8FA] border-b border-black/[0.05] text-left text-xs font-semibold text-zinc-500">
+                    <th className="px-4 whitespace-nowrap">학생 A ↔ 학생 B</th>
+                    <th className="px-4 whitespace-nowrap">A의 평가</th>
+                    <th className="px-4 whitespace-nowrap">B의 맞평가</th>
+                    <th className="px-4 text-right whitespace-nowrap">온도차</th>
+                    <th className="px-4 whitespace-nowrap">선택 태그 비교</th>
+                    <th className="px-4 text-right whitespace-nowrap">상세</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {analytics.asymmetricPairs.map((pair) => (
                     <tr
                       key={`${pair.fromId}_${pair.toId}`}
-                      className="hover:bg-slate-50/70 h-12"
+                      className="hover:bg-slate-50/80 h-11"
                     >
-                      <td className="py-2.5 px-4 font-medium text-slate-900 whitespace-nowrap">
-                        {nameOf(pair.fromId)} <span className="text-slate-400 mx-1">↔</span>{' '}
+                      <td className="py-2 px-4 font-semibold text-slate-900 whitespace-nowrap">
+                        {nameOf(pair.fromId)} <span className="text-slate-500 mx-1">↔</span>{' '}
                         {nameOf(pair.toId)}
                       </td>
                       <td
-                        className={`py-2.5 px-4 text-xs whitespace-nowrap tabular-nums ${scoreColorClass(
+                        className={`py-2 px-4 text-xs whitespace-nowrap tabular-nums ${scoreColorClass(
                           pair.scoreFromTo
                         )}`}
                       >
                         {formatScoreLabel(pair.scoreFromTo)}
                       </td>
                       <td
-                        className={`py-2.5 px-4 text-xs whitespace-nowrap tabular-nums ${scoreColorClass(
+                        className={`py-2 px-4 text-xs whitespace-nowrap tabular-nums ${scoreColorClass(
                           pair.scoreToFrom
                         )}`}
                       >
                         {formatScoreLabel(pair.scoreToFrom)}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-xs font-bold text-amber-700 tabular-nums">
+                      <td className="py-2 px-4 text-right font-mono text-xs font-bold text-amber-700 tabular-nums">
                         {pair.gap}단계
                       </td>
-                      <td className="py-2.5 px-4 text-xs text-slate-600">
+                      <td className="py-2 px-4 text-xs text-slate-600">
                         {pair.tagsFromTo.length > 0 && (
                           <span>A: {pair.tagsFromTo.map((t) => `#${t}`).join(' ')}</span>
                         )}
@@ -787,14 +795,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         )}
                         {pair.tagsFromTo.length === 0 && pair.tagsToFrom.length === 0 && '—'}
                       </td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <td className="py-2 px-4 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedStudentId(pair.fromId);
                             setSubTab('responses');
                           }}
-                          className="text-xs font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
+                          className="h-8 px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
                         >
                           응답 보기
                         </button>
@@ -810,97 +818,101 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* SubTab 3: Metrics Table */}
       {subTab === 'metrics' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="bento-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
-                  <th className="py-2.5 px-4 text-left whitespace-nowrap">
+                <tr className="h-10 border-b border-black/[0.05] bg-[#F7F8FA] text-xs font-semibold text-zinc-500">
+                  <th className="px-4 text-left whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('number')}
                       className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
                     >
                       번호 · 이름
-                      <ArrowUpDown className="w-3 h-3" />
+                      <ArrowUpDown className="w-3.5 h-3.5" />
                     </button>
                   </th>
-                  <th className="py-2.5 px-3 text-left whitespace-nowrap">성별</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <th className="px-3 text-left whitespace-nowrap">성별</th>
+                  <th className="px-3 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('belonging')}
                       className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
                     >
                       소속감
-                      <ArrowUpDown className="w-3 h-3" />
+                      <ArrowUpDown className="w-3.5 h-3.5" />
                     </button>
                   </th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <th className="px-3 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('influence')}
                       className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
                     >
                       영향력
-                      <ArrowUpDown className="w-3 h-3" />
+                      <ArrowUpDown className="w-3.5 h-3.5" />
                     </button>
                   </th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <th className="px-3 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('avgCloseness')}
                       className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
                     >
                       평균 친밀도
-                      <ArrowUpDown className="w-3 h-3" />
+                      <ArrowUpDown className="w-3.5 h-3.5" />
                     </button>
                   </th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <th className="px-3 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('positiveIn')}
                       className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
                     >
                       긍정 받음 (+2)
-                      <ArrowUpDown className="w-3 h-3" />
+                      <ArrowUpDown className="w-3.5 h-3.5" />
                     </button>
                   </th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <th className="px-3 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('mutual')}
                       className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
                     >
                       상호 친구
-                      <ArrowUpDown className="w-3 h-3" />
+                      <ArrowUpDown className="w-3.5 h-3.5" />
                     </button>
                   </th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <th className="px-3 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('negativeIn')}
                       className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
                     >
                       불편·어색 받음
-                      <ArrowUpDown className="w-3 h-3" />
+                      <ArrowUpDown className="w-3.5 h-3.5" />
                     </button>
                   </th>
-                  <th className="py-2.5 px-4 text-left whitespace-nowrap">관계 유형</th>
-                  <th className="py-2.5 px-4 text-left whitespace-nowrap">주요 받은 태그</th>
-                  <th className="py-2.5 px-4 text-right whitespace-nowrap">개별 응답</th>
+                  <th className="px-4 text-left whitespace-nowrap">관계 유형</th>
+                  <th className="px-4 text-left whitespace-nowrap">주요 받은 태그</th>
+                  <th className="px-4 text-right whitespace-nowrap">개별 응답</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {sortedMetrics.map((m) => (
-                  <tr key={m.student.id} className="hover:bg-slate-50/70 h-11">
+                  <tr key={m.student.id} className="hover:bg-slate-50/80 h-11">
                     <td className="py-2 px-4 whitespace-nowrap">
-                      <span className="font-mono text-xs text-slate-400 mr-2 tabular-nums">
+                      <span className="font-mono text-xs text-slate-500 mr-2 tabular-nums">
                         {String(m.student.number).padStart(2, '0')}
                       </span>
-                      <span className="font-medium text-slate-900">{m.student.name}</span>
+                      <span className="font-semibold text-slate-900">{m.student.name}</span>
                     </td>
-                    <td className="py-2 px-3 text-xs text-slate-600">{m.student.gender}</td>
+                    <td className="py-2 px-3 text-xs font-medium">
+                      <span className={GENDER_STYLE[m.student.gender].textClass}>
+                        {m.student.gender}
+                      </span>
+                    </td>
                     <td className="py-2 px-3 text-right font-mono text-xs font-semibold tabular-nums">
                       <span
                         className={
@@ -924,7 +936,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                             m.avgClosenessReceived >= 0.4
                               ? 'text-emerald-700'
                               : m.avgClosenessReceived < 0
-                              ? 'text-red-600'
+                              ? 'text-red-700'
                               : 'text-slate-700'
                           }
                         >
@@ -932,12 +944,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                           {m.avgClosenessReceived.toFixed(2)}
                         </span>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-500">—</span>
                       )}
                     </td>
                     <td className="py-2 px-3 text-right font-mono text-xs text-slate-900 tabular-nums">
                       <strong>{m.positiveIn}</strong>
-                      <span className="text-slate-400 ml-1">({m.veryCloseIn})</span>
+                      <span className="text-slate-500 ml-1">({m.veryCloseIn})</span>
                     </td>
                     <td className="py-2 px-3 text-right font-mono text-sm font-semibold text-emerald-700 tabular-nums">
                       {m.mutualIds.length}
@@ -945,10 +957,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     <td
                       className={`py-2 px-3 text-right font-mono text-sm tabular-nums ${
                         m.negativeIn >= 2
-                          ? 'text-red-600 font-semibold'
+                          ? 'text-red-700 font-semibold'
                           : m.negativeIn > 0
-                          ? 'text-red-500'
-                          : 'text-slate-400'
+                          ? 'text-red-600'
+                          : 'text-slate-500'
                       }`}
                     >
                       {m.negativeIn}
@@ -974,7 +986,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                           setSelectedStudentId(m.student.id);
                           setSubTab('responses');
                         }}
-                        className="text-xs font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
+                        className="h-8 px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
                       >
                         {m.responded ? '응답 보기' : '미응답'}
                       </button>
@@ -987,37 +999,24 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
       )}
 
-      {/* SubTab 4: Closeness Heatmap Matrix */}
-      {subTab === 'matrix' && (
-        <ClosenessHeatmap
-          survey={survey}
-          students={students}
-          responses={responses}
-          onInspectStudent={(studentId) => {
-            setSelectedStudentId(studentId);
-            setSubTab('responses');
-          }}
-        />
-      )}
-
-      {/* SubTab 5: All Private Messages & Per-Friend Notes */}
+      {/* SubTab 4: All Private Messages & Per-Friend Notes */}
       {subTab === 'notes' && (
-        <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+        <div className="bento-card divide-y divide-black/[0.05]">
           {allPrivateNotes.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
+            <div className="p-10 text-center text-sm text-slate-600">
               학생들이 선생님께 남긴 비공개 메시지나 친구별 메모가 아직 없습니다.
             </div>
           ) : (
             allPrivateNotes.map((item) => (
               <div key={item.id} className="p-5 flex items-start gap-4">
-                <MessageSquare className="w-4 h-4 text-slate-400 mt-1 shrink-0" />
+                <MessageSquare className="w-4 h-4 text-slate-500 mt-1 shrink-0" />
                 <div className="space-y-1 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                     <span className="font-semibold text-slate-900 text-sm">
                       {item.student.number}번 {item.student.name}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className={`font-medium ${TYPE_TEXT_COLOR[item.sociometricType]}`}>
+                    <span className={`font-semibold ${TYPE_TEXT_COLOR[item.sociometricType]}`}>
                       {item.sociometricType}
                     </span>
                     {item.targetName && (

@@ -208,7 +208,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
 
   if (totalRatings === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-2">
+      <div className="bento-card p-12 text-center space-y-2">
         <p className="text-base font-semibold text-slate-900">
           아직 5단계 친밀도 응답 데이터가 없습니다
         </p>
@@ -242,7 +242,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Class-Wide 5-Level Closeness Distribution */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <section className="bento-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <BarChart2 className="w-4 h-4 text-blue-700" />
@@ -317,10 +317,10 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
                 onClick={() =>
                   setSelectedLevel((prev) => (prev === lvl.score ? null : lvl.score))
                 }
-                className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
                   isSelected
-                    ? `${lvl.activeBg} ${lvl.activeBorder}`
-                    : 'bg-white border-slate-200 hover:bg-slate-50'
+                    ? `${lvl.activeBg} ${lvl.activeBorder} shadow-xs`
+                    : 'bg-[#F7F8FA] border-black/[0.04] hover:bg-white hover:border-black/[0.08]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
@@ -346,28 +346,28 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
       </section>
 
       {/* 2. Given vs Received Closeness Quadrant Map */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <section className="bento-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Compass className="w-4 h-4 text-blue-700" />
+            <Compass className="w-4 h-4 text-zinc-700" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-[15px] font-semibold text-zinc-900">
                 준 친밀도 vs 받은 친밀도 4사분면 분석
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-zinc-500 mt-0.5">
                 학생이 친구들에게 느끼는 친밀도(가로축)와 친구들로부터 받는 친밀도(세로축)를
                 비교해 짝사랑형·신중형·갈등 주의군을 한눈에 파악합니다.
               </p>
             </div>
           </div>
-          <span className="text-xs text-slate-500 tabular-nums">
+          <span className="text-xs text-zinc-500 tabular-nums">
             기준선: 학급 평균 ({formatSigned(scatterData.refLine)})
           </span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* SVG Quadrant Chart */}
-          <div className="lg:col-span-7 relative border border-slate-100 rounded-lg bg-slate-50/40 p-2">
+          <div className="lg:col-span-7 relative border border-black/[0.05] rounded-2xl bg-[#F7F8FA]/80 p-2.5">
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="w-full h-auto block select-none"
@@ -608,7 +608,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
           </div>
 
           {/* 4-Quadrant Student Breakdown List */}
-          <div className="lg:col-span-5 divide-y divide-slate-100 border border-slate-200 rounded-lg">
+          <div className="lg:col-span-5 divide-y divide-black/[0.05] border border-black/[0.05] rounded-2xl bg-[#F7F8FA]/50">
             {(
               [
                 {
@@ -674,18 +674,18 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
       </section>
 
       {/* 3. Per-Student 5-Level Closeness Profile Table */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <section className="bento-card overflow-hidden">
+        <div className="px-5 py-4 border-b border-black/[0.05] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-[15px] font-semibold text-zinc-900">
               학생별 친밀도 구성 프로파일
               {selectedLevel !== null && (
-                <span className="ml-2 text-xs font-medium text-blue-700">
+                <span className="ml-2 text-xs font-medium text-violet-700">
                   · 필터: {formatScoreLabel(selectedLevel)} 받은 학생
                 </span>
               )}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-zinc-500 mt-0.5">
               각 학생이 반 친구들로부터 받은 5단계 친밀도 비율 막대와 세부 건수를 비교합니다.
             </p>
           </div>
@@ -695,7 +695,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedLevel(null)}
-                className="px-2.5 py-1 text-xs font-medium text-blue-700 hover:underline cursor-pointer"
+                className="px-2.5 py-1 text-xs font-medium text-violet-700 hover:underline cursor-pointer"
               >
                 단계 필터 해제
               </button>
@@ -704,7 +704,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as ProfileSortMode)}
               aria-label="친밀도 프로파일 정렬 기준"
-              className="text-xs font-medium border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:border-blue-600"
+              className="h-9 text-xs font-medium border border-black/[0.08] rounded-xl px-3 bg-white text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/20 focus-visible:border-violet-600"
             >
               <option value="receivedDesc">받은 평균 친밀도 높은 순</option>
               <option value="receivedAsc">받은 평균 친밀도 낮은 순</option>
@@ -718,7 +718,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-semibold text-slate-600">
+              <tr className="bg-[#F7F8FA] border-b border-black/[0.05] text-xs font-semibold text-zinc-500">
                 <th className="py-2.5 px-4 text-left whitespace-nowrap">번호 · 이름</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">받은 평균</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">준 평균</th>
@@ -824,20 +824,20 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
       </section>
 
       {/* 4. Bottom 2-Column Grid: Closeness Pair Tiers + Tag Intensity Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Pair Tiers by Closeness */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <section className="lg:col-span-7 bento-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-black/[0.05] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               {pairTab === 'conflict' ? (
                 <ShieldAlert className="w-4 h-4 text-red-600" />
               ) : (
                 <HeartHandshake className="w-4 h-4 text-emerald-700" />
               )}
-              <h3 className="text-sm font-semibold text-slate-900">친밀도 단계별 관계 쌍</h3>
+              <h3 className="text-[15px] font-semibold text-zinc-900">친밀도 단계별 관계 쌍</h3>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-[#EFEFF2] rounded-2xl">
               {(
                 [
                   {
@@ -858,10 +858,10 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => setPairTab(t.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`h-8 px-3 text-xs rounded-xl transition-all whitespace-nowrap cursor-pointer ${
                     pairTab === t.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-zinc-900 font-semibold shadow-[0_2px_8px_rgba(0,0,0,0.06)]'
+                      : 'text-zinc-500 font-medium hover:text-zinc-900'
                   }`}
                 >
                   {t.label}
@@ -871,7 +871,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
           </div>
 
           {activePairs.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-500">
+            <div className="p-8 text-center text-xs text-slate-600">
               이 친밀도 단계에 해당하는 관계 쌍이 없습니다.
             </div>
           ) : (
@@ -879,10 +879,10 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
               {activePairs.map((pair) => (
                 <div
                   key={`${pair.aId}_${pair.bId}`}
-                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
+                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/80"
                 >
                   <div className="space-y-0.5 min-w-0">
-                    <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                       <button
                         type="button"
                         onClick={() => onInspectStudent(pair.aId)}
@@ -890,7 +890,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
                       >
                         {nameOf(pair.aId)}
                       </button>
-                      <span className="text-slate-400 text-xs">
+                      <span className="text-slate-500 text-xs">
                         {pair.category === 'severe_oneway_conflict' ? '→' : '↔'}
                       </span>
                       <button
@@ -902,7 +902,7 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
                       </button>
                     </div>
                     {pair.tags.length > 0 && (
-                      <p className="text-xs text-slate-500 truncate">
+                      <p className="text-xs text-slate-600 truncate">
                         {pair.tags.map((t) => `#${t}`).join('  ')}
                       </p>
                     )}
@@ -922,17 +922,17 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
                     >
                       {pair.scoreAB > 0 ? `+${pair.scoreAB}` : pair.scoreAB}
                     </span>
-                    <ArrowRight className="w-3 h-3 text-slate-300" />
+                    <ArrowRight className="w-3 h-3 text-slate-400" />
                     <span
                       className={
                         pair.scoreBA === null
-                          ? 'text-slate-400 font-normal'
+                          ? 'text-slate-500 font-normal'
                           : pair.scoreBA >= 2
                           ? 'text-emerald-700'
                           : pair.scoreBA === 1
                           ? 'text-blue-700'
                           : pair.scoreBA === 0
-                          ? 'text-slate-500'
+                          ? 'text-slate-600'
                           : pair.scoreBA === -1
                           ? 'text-amber-700'
                           : 'text-red-700'
@@ -952,12 +952,12 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
         </section>
 
         {/* Right: Relationship Tag Breakdown by Closeness Intensity */}
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <section className="lg:col-span-5 bento-card p-5 sm:p-6 space-y-5">
           <div className="flex items-center gap-2">
-            <Tag className="w-4 h-4 text-blue-700" />
+            <Tag className="w-4 h-4 text-zinc-700" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">친밀도별 관계 태그 분석</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <h3 className="text-[15px] font-semibold text-zinc-900">친밀도별 관계 태그 분석</h3>
+              <p className="text-xs text-slate-600 mt-0.5">
                 강한 친밀(+2)·불편(-2)과 일반 친밀(+1)·어색(-1)에서 선택된 이유 분포입니다.
               </p>
             </div>
@@ -967,20 +967,20 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-800">긍정 관계 태그</span>
-              <span className="text-slate-500 flex items-center gap-3">
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" />
+              <span className="text-slate-600 flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-[3px] bg-emerald-700 inline-block" />
                   매우 친함 +2
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-[3px] bg-blue-600 inline-block" />
                   친한 편 +1
                 </span>
               </span>
             </div>
 
             {positiveTags.length === 0 ? (
-              <p className="text-xs text-slate-400">선택된 긍정 태그가 없습니다.</p>
+              <p className="text-xs text-slate-500">선택된 긍정 태그가 없습니다.</p>
             ) : (
               <div className="space-y-2">
                 {positiveTags.map((t) => {
@@ -989,15 +989,15 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
                   return (
                     <div key={t.tag} className="space-y-1">
                       <div className="flex items-center justify-between text-xs tabular-nums">
-                        <span className="font-medium text-slate-700">#{t.tag}</span>
-                        <span className="text-slate-500">
+                        <span className="font-medium text-slate-800">#{t.tag}</span>
+                        <span className="text-slate-600">
                           <strong className="text-slate-900">{t.totalCount}건</strong> (+2:{' '}
                           {t.strongCount} · +1: {t.mildCount})
                         </span>
                       </div>
                       <div className="h-2 w-full bg-slate-100 rounded overflow-hidden flex">
-                        <div style={{ width: `${strongW}%` }} className="bg-emerald-600 h-full" />
-                        <div style={{ width: `${mildW}%` }} className="bg-blue-500 h-full" />
+                        <div style={{ width: `${strongW}%` }} className="bg-emerald-700 h-full" />
+                        <div style={{ width: `${mildW}%` }} className="bg-blue-600 h-full" />
                       </div>
                     </div>
                   );
@@ -1009,21 +1009,21 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
           {/* Negative Tags */}
           <div className="pt-4 border-t border-slate-100 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-800">갈등·어색 관계 태그</span>
-              <span className="text-slate-500 flex items-center gap-3">
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-red-600 inline-block" />
-                  불편함 -2
+              <span className="font-semibold text-slate-800">불편·어색 관계 태그</span>
+              <span className="text-slate-600 flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-[3px] bg-red-600 inline-block" />
+                  불편·갈등 -2
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
-                  어색함 -1
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-[3px] bg-amber-500 inline-block" />
+                  어색한 편 -1
                 </span>
               </span>
             </div>
 
             {negativeTags.length === 0 ? (
-              <p className="text-xs text-slate-400">선택된 갈등·어색 태그가 없습니다.</p>
+              <p className="text-xs text-slate-500">선택된 불편·어색 태그가 없습니다.</p>
             ) : (
               <div className="space-y-2">
                 {negativeTags.map((t) => {
@@ -1032,8 +1032,8 @@ export const ClosenessAnalysisPanel: React.FC<ClosenessAnalysisPanelProps> = ({
                   return (
                     <div key={t.tag} className="space-y-1">
                       <div className="flex items-center justify-between text-xs tabular-nums">
-                        <span className="font-medium text-slate-700">#{t.tag}</span>
-                        <span className="text-slate-500">
+                        <span className="font-medium text-slate-800">#{t.tag}</span>
+                        <span className="text-slate-600">
                           <strong className="text-slate-900">{t.totalCount}건</strong> (-2:{' '}
                           {t.strongCount} · -1: {t.mildCount})
                         </span>

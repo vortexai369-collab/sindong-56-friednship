@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Image as ImageIcon,
+  Network,
   PinOff,
   RotateCcw,
   Save,
@@ -25,6 +26,9 @@ import {
   SurveyResponse,
 } from '../types';
 import { computeClassAnalytics, detectFriendClusters } from '../utils/sociometry';
+import { PageHeader } from './ui/PageHeader';
+import { SegmentedControl } from './ui/SegmentedControl';
+import { EmptyState } from './ui/EmptyState';
 
 interface SociogramCanvasProps {
   survey: Survey;
@@ -32,6 +36,8 @@ interface SociogramCanvasProps {
   responses: SurveyResponse[];
   onSaveMemo: (studentId: string, memo: string) => Promise<void>;
   onViewStudentResponse?: (studentId: string) => void;
+  onNavigateTab?: (tab: 'roster' | 'report' | 'heatmap' | 'analytics') => void;
+  onOpenShareModal?: () => void;
 }
 
 type LayoutMode = 'force' | 'target' | 'circle';
@@ -99,6 +105,8 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
   responses,
   onSaveMemo,
   onViewStudentResponse,
+  onNavigateTab,
+  onOpenShareModal,
 }) => {
   const [questionFilter, setQuestionFilter] = useState<string>('all');
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('force');
@@ -656,7 +664,7 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
         if (colorBy === 'closeness') return getClosenessNodeColor(d.avgClosenessReceived);
         if (colorBy === 'type') return TYPE_COLOR[d.sociometricType];
         if (colorBy === 'cluster') return d.clusterColor;
-        return d.gender === '남' ? '#2563EB' : '#DB2777';
+        return d.gender === '남' ? '#4338CA' : '#9D174D';
       })
       .attr('stroke', (d) => (d.responded ? '#FFFFFF' : '#CBD5E1'))
       .attr('stroke-width', (d) => (d.responded ? 2.5 : 2))
@@ -987,51 +995,52 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
 
   if (students.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-2">
-        <p className="text-base font-semibold text-slate-900">등록된 학생 명단이 없습니다</p>
-        <p className="text-sm text-slate-500">
-          좌측의 &ldquo;학생 명단 · 시트&rdquo; 메뉴에서 학생을 추가하거나 구글 시트 명단을 붙여넣어 주세요.
-        </p>
+      <div className="space-y-5">
+        <PageHeader
+          title="교우관계망 · 연결 강도"
+          subtitle={`${survey.className} · 인터랙티브 소시오그램 시각화`}
+        />
+        <EmptyState
+          icon={<Network className="w-6 h-6" />}
+          title="등록된 학생 명단이 없습니다"
+          description="학생 명단을 등록하고 설문 응답이 수집되면 상호 선택·연결 강도·또래 군집이 인터랙티브 관계망으로 자동 시각화됩니다."
+          actionLabel={onNavigateTab ? '학생 명단 등록하기' : undefined}
+          onAction={onNavigateTab ? () => onNavigateTab('roster') : undefined}
+          secondaryActionLabel={onOpenShareModal ? '학생 입장 창 공유' : undefined}
+          onSecondaryAction={onOpenShareModal}
+        />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <PageHeader
+        title="교우관계망 · 연결 강도"
+        subtitle={`${survey.className} · 응답 ${responses.length}/${students.length}명 · 노드를 클릭해 개별 관계망과 상담 메모를 확인하세요.`}
+      />
+
       {/* Primary Toolbar: Layout Mode, Question Filter, Color Mode, Student Jump */}
-      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 space-y-3">
+      <div className="bento-card px-4 py-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Layout Mode Segmented Control */}
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {(
-                [
-                  { id: 'force', label: '군집 배치' },
-                  { id: 'target', label: '표적 동심원' },
-                  { id: 'circle', label: '번호 원형' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setLayoutMode(item.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    layoutMode === item.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel="관계망 배치 모드"
+              value={layoutMode}
+              onChange={setLayoutMode}
+              options={[
+                { value: 'force', label: '군집 배치' },
+                { value: 'target', label: '표적 동심원' },
+                { value: 'circle', label: '번호 원형' },
+              ]}
+            />
 
             {/* Question, Closeness & Tag Filter */}
             <select
               value={questionFilter}
               onChange={(e) => setQuestionFilter(e.target.value)}
               aria-label="조사 문항, 친밀도 단계 및 태그 필터"
-              className="text-xs font-medium border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-800 focus:outline-none focus:border-blue-600 max-w-[260px]"
+              className="h-9 text-xs font-medium border border-black/[0.08] rounded-xl px-2.5 bg-white text-zinc-800 max-w-[260px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/20 focus-visible:border-violet-600"
             >
               <option value="all">전체 관계 (+2 ~ -2)</option>
               {survey.questions.length > 0 && (
@@ -1067,34 +1076,21 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
               </optgroup>
             </select>
 
-            {/* Color By Mode */}
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {(
-                [
-                  { id: 'gender', label: '성별' },
-                  { id: 'closeness', label: '친밀도' },
-                  { id: 'type', label: '관계유형' },
-                  { id: 'cluster', label: '또래그룹' },
-                ] as const
-              ).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setColorBy(c.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    colorBy === c.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel="노드 색상 기준"
+              value={colorBy}
+              onChange={setColorBy}
+              options={[
+                { value: 'gender', label: '성별' },
+                { value: 'closeness', label: '친밀도' },
+                { value: 'type', label: '관계유형' },
+                { value: 'cluster', label: '또래그룹' },
+              ]}
+            />
 
             {/* Quick Student Focus Selector */}
             <div className="relative flex items-center">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 pointer-events-none" />
               <select
                 value={searchStudentId}
                 onChange={(e) => {
@@ -1105,7 +1101,7 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
                   if (id) focusNodeInView(id);
                 }}
                 aria-label="학생 빠른 찾기"
-                className="pl-7 pr-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-blue-600"
+                className="h-9 pl-8 pr-2.5 text-xs font-medium border border-black/[0.08] rounded-xl bg-white text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/20 focus-visible:border-violet-600"
               >
                 <option value="">학생 바로 찾기…</option>
                 {[...students]
@@ -1125,7 +1121,7 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
               <button
                 type="button"
                 onClick={handleUnpinAll}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1 h-9 px-2.5 text-xs font-semibold text-slate-700 bg-slate-100 rounded-md hover:bg-slate-200 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <PinOff className="w-3.5 h-3.5" />
                 고정 해제 ({pinnedCount})
@@ -1135,7 +1131,8 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
               type="button"
               onClick={() => handleZoom(1.22)}
               title="확대"
-              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              aria-label="확대"
+              className="w-9 h-9 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
@@ -1143,7 +1140,8 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
               type="button"
               onClick={() => handleZoom(0.82)}
               title="축소"
-              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              aria-label="축소"
+              className="w-9 h-9 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
@@ -1281,8 +1279,8 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
 
       {/* Main Graph Canvas + Right Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
-        <div className="xl:col-span-8 bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden">
-          <div ref={containerRef} className="relative flex-1 min-h-[540px] bg-slate-50/40">
+        <div className="xl:col-span-8 bento-card flex flex-col overflow-hidden">
+          <div ref={containerRef} className="relative flex-1 min-h-[540px] bg-[#F7F8FA]/70">
             <svg
               ref={svgRef}
               className="w-full h-[560px] block select-none"
@@ -1290,25 +1288,25 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
               aria-label="학급 교우관계망 소시오그램"
             />
 
-            {/* Interactive Hover Tooltip */}
+            {/* Interactive Dark Floating Hover Tooltip */}
             {tooltip && (
               <div
                 style={{ left: tooltip.x, top: tooltip.y }}
-                className="pointer-events-none absolute z-20 w-56 bg-slate-900/95 text-white rounded-lg px-3 py-2 shadow-lg space-y-0.5"
+                className="pointer-events-none absolute z-20 w-56 bg-[#18181B] border border-white/10 text-white rounded-2xl px-3.5 py-2.5 shadow-2xl space-y-0.5"
               >
                 <p className="text-xs font-semibold">{tooltip.title}</p>
-                <p className="text-[11px] text-slate-300">{tooltip.subtitle}</p>
-                <p className="text-[11px] text-slate-400 tabular-nums">{tooltip.detail}</p>
+                <p className="text-[11px] text-zinc-300">{tooltip.subtitle}</p>
+                <p className="text-[11px] text-zinc-400 tabular-nums">{tooltip.detail}</p>
               </div>
             )}
 
             {responses.length === 0 && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="bg-white/95 border border-slate-200 rounded-lg px-5 py-3 text-center">
-                  <p className="text-sm font-medium text-slate-800">
+                <div className="bg-white/95 border border-black/[0.06] rounded-2xl px-5 py-3.5 text-center shadow-sm">
+                  <p className="text-sm font-semibold text-zinc-900">
                     아직 제출된 학생 응답이 없습니다
                   </p>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-zinc-500 mt-0.5">
                     학생이 응답을 제출하면 관계선이 실시간으로 연결됩니다.
                   </p>
                 </div>
@@ -1322,10 +1320,10 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
               {colorBy === 'gender' ? (
                 <>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" />남
+                    <span className="w-2.5 h-2.5 rounded-full bg-indigo-700 inline-block" />남
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-pink-600 inline-block" />여
+                    <span className="w-2.5 h-2.5 rounded-full bg-pink-800 inline-block" />여
                   </span>
                 </>
               ) : colorBy === 'closeness' ? (
@@ -1399,10 +1397,10 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
         </div>
 
         {/* Right Side Inspector: Selected Student OR Class Clusters & Attention Students */}
-        <div className="xl:col-span-4 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
+        <div className="xl:col-span-4 bento-card p-5 sm:p-6 flex flex-col">
           {selectedMetric ? (
             <div className="space-y-5 flex-1 flex flex-col">
-              <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-100">
+              <div className="flex items-start justify-between gap-2 pb-4 border-b border-black/[0.05]">
                 <div>
                   <p className="text-xs text-slate-500 tabular-nums">
                     {selectedMetric.student.studentCode} · {selectedMetric.student.number}번 ·{' '}
@@ -1502,7 +1500,7 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
                 <button
                   type="button"
                   onClick={() => onViewStudentResponse(selectedMetric.student.id)}
-                  className="w-full py-2 px-3 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-3.5 text-xs font-semibold text-zinc-900 bg-[#F5F6F8] border border-black/[0.06] rounded-xl hover:bg-[#EFEFF2] transition-colors cursor-pointer"
                 >
                   {selectedMetric.student.name} 학생의 1:1 전체 응답표 보기
                 </button>
@@ -1627,13 +1625,13 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
                       setMemoSavedNotice(false);
                     }}
                     placeholder="관찰 내용이나 상담 계획을 기록하세요..."
-                    className="w-full text-sm border border-slate-200 rounded-lg p-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 resize-none"
+                    className="w-full text-sm border border-black/[0.08] rounded-xl p-3 text-zinc-900 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/20 focus-visible:border-violet-600 resize-none"
                   />
                   <button
                     type="button"
                     onClick={handleSaveMemoClick}
                     disabled={savingMemo}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-[#18181B] rounded-xl hover:bg-zinc-800 disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap shadow-[0_6px_16px_-4px_rgba(24,24,27,0.3)]"
                   >
                     <Save className="w-3.5 h-3.5" />
                     {savingMemo ? '저장 중...' : '메모 저장'}
@@ -1685,10 +1683,10 @@ export const SociogramCanvas: React.FC<SociogramCanvasProps> = ({
                                 prev === cluster.id ? null : cluster.id
                               )
                             }
-                            className={`w-full text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all cursor-pointer ${
                               isSelected
-                                ? 'bg-slate-900 border-slate-900 text-white'
-                                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
+                                ? 'bg-[#18181B] border-[#18181B] text-white'
+                                : 'bg-[#F7F8FA] border-black/[0.05] hover:bg-white hover:border-black/[0.1] text-zinc-800'
                             }`}
                           >
                             <div className="flex items-center justify-between text-xs font-semibold">

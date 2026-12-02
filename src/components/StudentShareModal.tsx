@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
-import { Check, Copy, ExternalLink, Lock, MonitorPlay, Share2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, Copy, ExternalLink, Lock, MonitorPlay, X } from 'lucide-react';
 import { Survey } from '../types';
+import { Modal } from './ui/Modal';
+import { Button } from './ui/Button';
+import { useToast } from './ui/ToastProvider';
 
 interface StudentShareModalProps {
   survey: Survey;
@@ -27,19 +30,30 @@ export const StudentShareModal: React.FC<StudentShareModalProps> = ({
   onClose,
   onOpenKioskInCurrentTab,
 }) => {
+  const { showToast } = useToast();
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [boardView, setBoardView] = useState(false);
 
   const studentClassUrl = buildStudentEntryUrl(survey.joinCode);
 
+  useEffect(() => {
+    if (!boardView) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setBoardView(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [boardView]);
+
   const handleCopyUrl = async () => {
     try {
       await navigator.clipboard.writeText(studentClassUrl);
       setCopiedUrl(true);
+      showToast('학생 전용 입장 주소를 복사했습니다.', 'success');
       setTimeout(() => setCopiedUrl(false), 1800);
     } catch {
-      // Clipboard blocked
+      showToast('클립보드 복사가 제한되었습니다. 주소 입력창을 직접 선택해 복사해 주세요.', 'error');
     }
   };
 
@@ -47,26 +61,32 @@ export const StudentShareModal: React.FC<StudentShareModalProps> = ({
     try {
       await navigator.clipboard.writeText(survey.joinCode);
       setCopiedCode(true);
+      showToast(`학급 코드(${survey.joinCode})를 복사했습니다.`, 'success');
       setTimeout(() => setCopiedCode(false), 1800);
     } catch {
-      // Clipboard blocked
+      showToast('클립보드 복사에 실패했습니다. 코드를 직접 확인해 주세요.', 'error');
     }
   };
 
   if (boardView) {
     return (
-      <div className="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col justify-between p-8 sm:p-12">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="칠판 안내 화면"
+        className="fixed inset-0 z-50 bg-[#18181B] text-white flex flex-col justify-between p-8 sm:p-12"
+      >
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-sm font-medium text-blue-300">7942 친구사이 · 학생 설문 안내</p>
-            <h2 className="text-2xl sm:text-3xl font-bold">
+            <p className="text-sm font-medium text-lime-400">7942 친구사이 · 학생 설문 안내</p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
               {survey.className} — {survey.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={() => setBoardView(false)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-200 bg-slate-800 rounded-lg hover:bg-slate-700 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-10 px-4 text-sm font-medium text-white bg-white/10 rounded-xl hover:bg-white/20 cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
             칠판 안내 닫기
@@ -75,66 +95,51 @@ export const StudentShareModal: React.FC<StudentShareModalProps> = ({
 
         <div className="max-w-3xl mx-auto w-full text-center space-y-8 my-auto py-8">
           <div className="space-y-2">
-            <p className="text-base sm:text-lg text-slate-300">
+            <p className="text-base sm:text-lg text-zinc-200">
               1. 선생님께 받은 설문 주소로 접속하세요 (로그인 불필요)
             </p>
-            <p className="text-sm sm:text-base font-mono text-blue-300 break-all bg-slate-900 border border-slate-800 rounded-xl px-5 py-3">
+            <p className="text-sm sm:text-base font-mono text-lime-300 break-all bg-white/[0.06] border border-white/10 rounded-2xl px-5 py-3.5">
               {studentClassUrl}
             </p>
           </div>
 
           <div className="space-y-3">
-            <p className="text-base sm:text-lg text-slate-300">
+            <p className="text-base sm:text-lg text-zinc-200">
               2. 아래 학급 코드와 본인의 개인 코드(5자리)를 입력하세요
             </p>
-            <div className="inline-block bg-white text-slate-950 rounded-2xl px-12 py-6">
-              <p className="text-xs font-semibold text-slate-500 mb-1">학급 코드</p>
+            <div className="inline-block bg-white text-[#18181B] rounded-[24px] px-12 py-6 shadow-2xl">
+              <p className="text-xs font-semibold text-zinc-500 mb-1">학급 코드</p>
               <p className="text-5xl sm:text-6xl font-mono font-bold tracking-[0.22em]">
                 {survey.joinCode}
               </p>
             </div>
           </div>
 
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-300">
             응답 내용은 담임 선생님께만 전달되며, 다른 친구들은 절대 볼 수 없습니다.
           </p>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-slate-400 tabular-nums">
+        <div className="flex items-center justify-between text-xs text-slate-300 tabular-nums">
           <span>
             실시간 응답 현황: {respondedCount} / {totalStudents}명 완료
           </span>
-          <span>학생 전용 입장 주소로 자동 연결됩니다</span>
+          <span>ESC 키로 칠판 안내를 닫을 수 있습니다</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-xl p-6 space-y-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <Share2 className="w-5 h-5 text-blue-700 shrink-0" />
-            <div>
-              <h3 className="text-base font-bold text-slate-900">학생 전용 설문 입장 창 공유</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {survey.className} · {survey.title}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 cursor-pointer"
-            aria-label="닫기"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
+    <Modal
+      onClose={onClose}
+      title="학생 전용 설문 입장 창 공유"
+      subtitle={`${survey.className} · ${survey.title}`}
+      maxWidthClass="max-w-xl"
+    >
+      <div className="p-5 space-y-5">
         {survey.status !== 'open' && (
-          <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+          <div className="px-4 py-3 bg-amber-50 border border-amber-200/80 rounded-2xl text-xs text-amber-900 leading-relaxed">
             현재 조사가 <strong>마감</strong> 상태입니다. 학생들이 응답할 수 있도록 상단에서 상태를
             &lsquo;응답 접수 중&rsquo;으로 열어 주세요.
           </div>
@@ -142,7 +147,7 @@ export const StudentShareModal: React.FC<StudentShareModalProps> = ({
 
         {/* Standalone Student URL Box */}
         <div className="space-y-2">
-          <label className="block text-xs font-semibold text-slate-700">
+          <label className="block text-xs font-semibold text-zinc-700">
             학생 전용 입장 주소 (Google 로그인 불필요 · 학급 코드 자동 입력)
           </label>
           <div className="flex gap-2">
@@ -151,50 +156,38 @@ export const StudentShareModal: React.FC<StudentShareModalProps> = ({
               readOnly
               value={studentClassUrl}
               onFocus={(e) => e.target.select()}
-              className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+              className="flex-1 h-10 px-3.5 text-xs font-mono bg-[#F7F8FA] border border-black/[0.08] rounded-xl text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/20 focus-visible:border-violet-600"
             />
-            <button
-              type="button"
-              onClick={handleCopyUrl}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <Button variant="primary" size="md" onClick={handleCopyUrl}>
+              {copiedUrl ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copiedUrl ? '복사됨' : '주소 복사'}
-            </button>
+            </Button>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-zinc-500">
             이 주소로 접속하면 교사 화면이나 로그인 창 없이 바로 학생 전용 설문 입력 창이 열립니다.
           </p>
         </div>
 
         {/* Classroom Join Code + Big Board Preview */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-4">
+        <div className="p-4 bg-[#F7F8FA] border border-black/[0.05] rounded-2xl flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-slate-500">학급 코드</p>
-            <p className="text-2xl font-mono font-bold tracking-widest text-slate-900 mt-0.5">
+            <p className="text-xs font-semibold text-zinc-500">학급 코드</p>
+            <p className="text-2xl font-mono font-bold tracking-widest text-zinc-900 mt-0.5 tabular-nums">
               {survey.joinCode}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyCode}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 whitespace-nowrap cursor-pointer"
-            >
+            <Button variant="secondary" size="sm" onClick={handleCopyCode}>
               {copiedCode ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <Check className="w-4 h-4 text-emerald-700" />
               ) : (
-                <Copy className="w-3.5 h-3.5" />
+                <Copy className="w-4 h-4" />
               )}
               코드 복사
-            </button>
-            <button
-              type="button"
-              onClick={() => setBoardView(true)}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 whitespace-nowrap cursor-pointer"
-            >
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setBoardView(true)}>
               칠판·TV 크게 띄우기
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -204,33 +197,33 @@ export const StudentShareModal: React.FC<StudentShareModalProps> = ({
             href={studentClassUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-[13px] font-semibold text-white bg-[#18181B] rounded-xl hover:bg-zinc-800 transition-all whitespace-nowrap shadow-[0_6px_16px_-4px_rgba(24,24,27,0.3)]"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-4 h-4" />
             새 탭에서 학생 창 열기
           </a>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() => {
               onClose();
               onOpenKioskInCurrentTab();
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
           >
-            <MonitorPlay className="w-3.5 h-3.5" />
+            <MonitorPlay className="w-4 h-4" />
             현재 창에서 키오스크 모드로 열기
-          </button>
+          </Button>
         </div>
 
-        <div className="pt-3 border-t border-slate-100 flex items-start gap-2 text-xs text-slate-500">
-          <Lock className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+        <div className="pt-3 border-t border-black/[0.06] flex items-start gap-2 text-xs text-zinc-500 leading-relaxed">
+          <Lock className="w-4 h-4 text-zinc-400 mt-0.5 shrink-0" />
           <span>
             학생별 개별 링크나 인쇄용 코드표는 좌측 <strong>학생 명단 · 시트</strong> 메뉴에서
-            바로 복사하거나 인쇄할 수 있습니다. 학생은 본인의 코드로 1회만 제출하며 타인의 응답은
-            볼 수 없습니다.
+            바로 복사하거나 인쇄할 수 있습니다. 학생은 본인의 개인 코드로 1회만 제출하며 타인의
+            응답은 볼 수 없습니다.
           </span>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

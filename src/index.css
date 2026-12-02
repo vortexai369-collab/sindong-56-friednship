@@ -1,8 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Pretendard Variable", "Pretendard", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Pretendard Variable", "Pretendard", sans-serif;
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -10,10 +9,22 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: #E5E7EB;
+    color: #18181B;
   }
 
   h1, h2, h3 {
     text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid #7C3AED;
+    outline-offset: 2px;
   }
 }
 
@@ -21,14 +32,98 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Unified White Bento Design System Utilities */
+.bento-card {
+  background-color: #FFFFFF;
+  border-radius: 22px;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.06);
+}
+
+.bento-inner {
+  background-color: #F7F8FA;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+.bento-mesh-green {
+  background: radial-gradient(120% 110% at 15% 10%, #BEF264 0%, #84CC16 26%, #22C55E 64%, #16A34A 100%);
+  box-shadow: 0 18px 36px -14px rgba(22, 163, 74, 0.4);
+}
+
+.bento-mesh-orange {
+  background: radial-gradient(120% 110% at 15% 10%, #FDE68A 0%, #FDBA74 28%, #F97316 64%, #EA580C 100%);
+  box-shadow: 0 18px 36px -14px rgba(234, 88, 12, 0.4);
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-enter {
+  animation: modal-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-enter {
+  animation: toast-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-modal-enter,
+  .animate-toast-enter,
+  .animate-pulse,
+  .animate-spin {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @media print {
+  @page {
+    margin: 12mm;
+  }
   .no-print {
     display: none !important;
   }
   .print-only {
     display: block !important;
   }
-  body {
+  .print-expand {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  html, body {
     background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .bento-card {
+    box-shadow: none !important;
+    border-color: #e2e8f0 !important;
   }
 }

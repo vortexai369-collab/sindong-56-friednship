@@ -7,7 +7,9 @@ import {
   signInWithGoogleRedirect,
 } from './firebase';
 import { ensureUserProfile } from './services/firestoreService';
+import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { LandingPage } from './components/LandingPage';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { StudentSurveyPortal } from './components/StudentSurveyPortal';
@@ -266,8 +268,16 @@ function AppContent() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-sm text-slate-500">인증 상태를 확인하는 중...</div>
+      <div className="min-h-screen bg-[#E5E7EB] flex items-center justify-center p-6">
+        <div className="bento-card px-8 py-7 flex flex-col items-center gap-3.5 text-center">
+          <div className="w-12 h-12 rounded-[16px] bg-[#18181B] flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(24,24,27,0.45)]">
+            <Loader2 className="w-5 h-5 text-lime-400 animate-spin" />
+          </div>
+          <div className="space-y-0.5">
+            <p className="text-sm font-bold tracking-tight text-zinc-900">7942 친구사이</p>
+            <p className="text-xs text-zinc-500">인증 상태를 확인하는 중입니다...</p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -305,7 +315,9 @@ function AppContent() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppContent />
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
     </ErrorBoundary>
   );
 }
