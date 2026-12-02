@@ -294,201 +294,222 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </button>
       </div>
 
-      {/* Navigation Views */}
-      <div className="p-3 space-y-1 border-b border-slate-200">
-        <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold text-slate-400">분석 워크스페이스</p>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('report');
-            setMobileMenuOpen(false);
-          }}
-          disabled={!activeSurvey}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
-            activeTab === 'report'
-              ? 'bg-blue-50 text-blue-800'
-              : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <FileText className="w-4 h-4 shrink-0" />
-          소시오메트리 리포트
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('sociogram');
-            setMobileMenuOpen(false);
-          }}
-          disabled={!activeSurvey}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
-            activeTab === 'sociogram'
-              ? 'bg-blue-50 text-blue-800'
-              : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <Network className="w-4 h-4 shrink-0" />
-          교우관계망 · 연결 강도
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('heatmap');
-            setMobileMenuOpen(false);
-          }}
-          disabled={!activeSurvey}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
-            activeTab === 'heatmap'
-              ? 'bg-blue-50 text-blue-800'
-              : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <Grid3X3 className="w-4 h-4 shrink-0" />
-          친밀도 히트맵
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('placement');
-            setMobileMenuOpen(false);
-          }}
-          disabled={!activeSurvey}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
-            activeTab === 'placement'
-              ? 'bg-blue-50 text-blue-800'
-              : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <Split className="w-4 h-4 shrink-0" />
-          반배정 시뮬레이션
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('analytics');
-            setMobileMenuOpen(false);
-          }}
-          disabled={!activeSurvey}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
-            activeTab === 'analytics'
-              ? 'bg-blue-50 text-blue-800'
-              : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <BarChart3 className="w-4 h-4 shrink-0" />
-          학생 응답 · 세부 분석
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('roster');
-            setMobileMenuOpen(false);
-          }}
-          disabled={!activeSurvey}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 ${
-            activeTab === 'roster'
-              ? 'bg-blue-50 text-blue-800'
-              : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <Table2 className="w-4 h-4 shrink-0" />
-          학생 명단 · 시트
-        </button>
-      </div>
-
-      {/* Surveys List */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        <div className="px-2.5 flex items-center justify-between">
-          <p className="text-[11px] font-semibold text-slate-400">내 학급 조사 ({surveys.length})</p>
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            title="새 조사 만들기"
-            className="text-blue-700 hover:text-blue-900 p-1 rounded hover:bg-blue-50 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-
-        {loadingSurveys ? (
-          <div className="space-y-2 px-2">
-            <div className="h-12 rounded-lg bg-slate-100 animate-pulse" />
-            <div className="h-12 rounded-lg bg-slate-100 animate-pulse" />
+      {/* Scrollable Middle Area: Workflow Navigation + Surveys List */}
+      <div className="flex-1 overflow-y-auto">
+        {/* Workflow-Ordered Navigation Views */}
+        <nav aria-label="교사 워크스페이스 메뉴" className="p-3 space-y-3.5 border-b border-slate-200">
+          {/* Stage 1: Preparation & Collection */}
+          <div className="space-y-0.5">
+            <p className="px-2.5 pb-1 text-[11px] font-semibold text-slate-400">
+              01. 조사 준비 · 진행
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('roster');
+                setMobileMenuOpen(false);
+              }}
+              disabled={!activeSurvey}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                activeTab === 'roster'
+                  ? 'bg-blue-50 text-blue-800'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Table2 className="w-4 h-4 shrink-0" />
+              학생 명단 · 시트
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                if (activeSurvey) {
+                  setShowShareModal(true);
+                } else {
+                  onOpenStudentPortal('', '', false);
+                }
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+              학생 입장 창 공유
+            </button>
           </div>
-        ) : surveys.length === 0 ? (
-          <p className="px-2.5 py-3 text-xs text-slate-500">생성된 조사가 없습니다.</p>
-        ) : (
-          <div className="space-y-1">
-            {surveys.map((s) => {
-              const isActive = s.id === activeSurveyId;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveSurveyId(s.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium truncate">{s.className}</span>
-                    <span
-                      className={`text-[11px] shrink-0 ${
-                        isActive
-                          ? s.status === 'open'
-                            ? 'text-emerald-300'
-                            : 'text-slate-400'
-                          : s.status === 'open'
-                          ? 'text-emerald-700'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {s.status === 'open' ? '진행중' : '마감'}
-                    </span>
-                  </div>
-                  <p
-                    className={`text-xs truncate mt-0.5 ${
-                      isActive ? 'text-slate-300' : 'text-slate-500'
+
+          {/* Stage 2: Class Overview & Visual Analysis */}
+          <div className="space-y-0.5 pt-2.5 border-t border-slate-100">
+            <p className="px-2.5 pb-1 text-[11px] font-semibold text-slate-400">
+              02. 관계망 · 지표 분석
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('report');
+                setMobileMenuOpen(false);
+              }}
+              disabled={!activeSurvey}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                activeTab === 'report'
+                  ? 'bg-blue-50 text-blue-800'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              소시오메트리 리포트
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('sociogram');
+                setMobileMenuOpen(false);
+              }}
+              disabled={!activeSurvey}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                activeTab === 'sociogram'
+                  ? 'bg-blue-50 text-blue-800'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Network className="w-4 h-4 shrink-0" />
+              교우관계망 · 연결 강도
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('heatmap');
+                setMobileMenuOpen(false);
+              }}
+              disabled={!activeSurvey}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                activeTab === 'heatmap'
+                  ? 'bg-blue-50 text-blue-800'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Grid3X3 className="w-4 h-4 shrink-0" />
+              친밀도 히트맵
+            </button>
+          </div>
+
+          {/* Stage 3: Individual Counseling & Placement Action */}
+          <div className="space-y-0.5 pt-2.5 border-t border-slate-100">
+            <p className="px-2.5 pb-1 text-[11px] font-semibold text-slate-400">
+              03. 개별 상담 · 반배정
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('analytics');
+                setMobileMenuOpen(false);
+              }}
+              disabled={!activeSurvey}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                activeTab === 'analytics'
+                  ? 'bg-blue-50 text-blue-800'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4 shrink-0" />
+              학생 응답 · 세부 분석
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('placement');
+                setMobileMenuOpen(false);
+              }}
+              disabled={!activeSurvey}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                activeTab === 'placement'
+                  ? 'bg-blue-50 text-blue-800'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Split className="w-4 h-4 shrink-0" />
+              반배정 시뮬레이션
+            </button>
+          </div>
+        </nav>
+
+        {/* Surveys List */}
+        <div className="p-3 space-y-2">
+          <div className="px-2.5 flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-slate-400">내 학급 조사 ({surveys.length})</p>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              title="새 조사 만들기"
+              className="text-blue-700 hover:text-blue-900 p-1 rounded hover:bg-blue-50 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+
+          {loadingSurveys ? (
+            <div className="space-y-2 px-2">
+              <div className="h-12 rounded-lg bg-slate-100 animate-pulse" />
+              <div className="h-12 rounded-lg bg-slate-100 animate-pulse" />
+            </div>
+          ) : surveys.length === 0 ? (
+            <p className="px-2.5 py-3 text-xs text-slate-500">생성된 조사가 없습니다.</p>
+          ) : (
+            <div className="space-y-1">
+              {surveys.map((s) => {
+                const isActive = s.id === activeSurveyId;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSurveyId(s.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    {s.title}
-                  </p>
-                </button>
-              );
-            })}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium truncate">{s.className}</span>
+                      <span
+                        className={`text-[11px] shrink-0 ${
+                          isActive
+                            ? s.status === 'open'
+                              ? 'text-emerald-300'
+                              : 'text-slate-400'
+                            : s.status === 'open'
+                            ? 'text-emerald-700'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {s.status === 'open' ? '진행중' : '마감'}
+                      </span>
+                    </div>
+                    <p
+                      className={`text-xs truncate mt-0.5 ${
+                        isActive ? 'text-slate-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {s.title}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="pt-2.5 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={handleSeedSample}
+              disabled={seedingSample}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Database className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+              {seedingSample ? '샘플 학급 생성 중...' : '샘플 학급 불러오기'}
+            </button>
           </div>
-        )}
-
-        <div className="pt-3 border-t border-slate-100 space-y-1.5">
-          <button
-            type="button"
-            onClick={handleSeedSample}
-            disabled={seedingSample}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <Database className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-            {seedingSample ? '샘플 학급 생성 중...' : '샘플 학급 불러오기'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              if (activeSurvey) {
-                setShowShareModal(true);
-              } else {
-                onOpenStudentPortal('', '', false);
-              }
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-          >
-            <UserCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-            학생 전용 입장 창 공유
-          </button>
         </div>
       </div>
 
